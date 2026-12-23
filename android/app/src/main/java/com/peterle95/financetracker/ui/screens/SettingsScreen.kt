@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.peterle95.financetracker.domain.CategoryOption
 import com.peterle95.financetracker.domain.TransactionType
 import com.peterle95.financetracker.ui.FinanceViewModel
 
@@ -37,10 +38,12 @@ import com.peterle95.financetracker.ui.FinanceViewModel
 fun SettingsScreen(viewModel: FinanceViewModel) {
     val categories by viewModel.categories.collectAsState()
     val syncStatus by viewModel.syncStatus.collectAsState()
+    val travelMode by viewModel.travelMode.collectAsState()
     var type by remember { mutableStateOf(TransactionType.Expense) }
     var newCategory by remember { mutableStateOf("") }
-    var categoryToDelete by remember { mutableStateOf<String?>(null) }
-    val current = categories.forType(type)
+    var categoryToDelete by remember { mutableStateOf<CategoryOption?>(null) }
+    val scope = travelMode.recordingMode
+    val current = categories.forEntry(type, scope)
     val connectLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(viewModel::connectSyncedDirectory)
     }
@@ -53,6 +56,7 @@ fun SettingsScreen(viewModel: FinanceViewModel) {
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         Text("Chart period defaults are managed in the desktop app and shared with this phone.")
+        Text("Recording mode (last synced): ${if (syncStatus.lastLoadedAt == null) "Not synced" else scope.label}")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TransactionType.entries.forEach { item ->
                 FilterChip(
@@ -101,16 +105,18 @@ fun SettingsScreen(viewModel: FinanceViewModel) {
                 onClick = {
                     val value = newCategory.trim()
                     if (value.isNotEmpty()) {
-                        viewModel.setCategories(type, current + value)
-                        newCategory = ""
+                        viewModel.addCategory(type, scope, value) {
+                            if (newCategory.trim() == value) newCategory = ""
+                        }
                     }
                 },
+                enabled = syncStatus.isConnected,
             ) {
                 Text("Add")
             }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(current, key = { it }) { category ->
+            items(current, key = { it.owner.fileKey }) { category ->
                 Card {
                     Row(
                         modifier = Modifier
@@ -118,7 +124,7 @@ fun SettingsScreen(viewModel: FinanceViewModel) {
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(category, modifier = Modifier.weight(1f))
+                        Text(category.name, modifier = Modifier.weight(1f))
                         IconButton(onClick = { categoryToDelete = category }) {
                             Icon(Icons.Outlined.Delete, contentDescription = "Delete")
                         }
@@ -127,16 +133,15 @@ fun SettingsScreen(viewModel: FinanceViewModel) {
             }
         }
     }
-    categoryToDelete?.let { category ->
+    categoryToDelete?.takeIf { it.owner.scope == scope }?.let { category ->
         AlertDialog(
             onDismissRequest = { categoryToDelete = null },
             title = { Text("Delete category?") },
-            text = { Text("Delete $category? Its empty transaction file will be removed.") },
+            text = { Text("Delete ${category.name}? Its empty transaction file will be removed.") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.setCategories(type, current - category)
-                        categoryToDelete = null
+                        viewModel.deleteCategory(category.owner) { categoryToDelete = null }
                     },
                 ) {
                     Text("Delete")

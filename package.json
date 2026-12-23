@@ -1,0 +1,8 @@
+{
+  "name": "finance-tracker",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix modern-desktop run dev --",
+    "build": "npm --prefix modern-desktop run build --"
+  }
+}

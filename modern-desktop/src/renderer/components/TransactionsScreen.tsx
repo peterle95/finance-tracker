@@ -1,8 +1,9 @@
 import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { currentMonth, formatCurrency, getActiveMonthlyIncome, monthOffset, sumFixedCosts } from "../../shared/finance";
-import type { FinanceDocument, FinanceTransaction, TransactionType } from "../../shared/types";
-import { Button, Card, EmptyState, PageHeader } from "./ui";
+import { categoryLabels, inScope, scopeOf, travelMode } from "../../shared/travel-mode";
+import type { FinanceDocument, FinanceTransaction, ReportingScope, TransactionType } from "../../shared/types";
+import { Button, Card, EmptyState, PageHeader, ScopeSelect } from "./ui";
 
 interface TransactionsScreenProps {
   document: FinanceDocument;
@@ -18,7 +19,9 @@ export function TransactionsScreen({
   onDelete
 }: TransactionsScreenProps) {
   const [type, setType] = useState<"All" | TransactionType>("All");
-  const [category, setCategory] = useState("All");
+  const defaultScope = travelMode(document.budget_settings).defaultReporting;
+  const [scope, setScope] = useState<ReportingScope>(defaultScope);
+  const [category, setCategory] = useState("");
   const [query, setQuery] = useState("");
   const [dateFilterMode, setDateFilterMode] = useState<"month" | "range">("month");
   const [month, setMonth] = useState(currentMonth);
@@ -26,12 +29,9 @@ export function TransactionsScreen({
   const [endMonth, setEndMonth] = useState(currentMonth);
   const [sortKey, setSortKey] = useState<"date" | "amount" | "category">("date");
   const [descending, setDescending] = useState(true);
-  const categories = useMemo(() => Array.from(new Set([
-    ...document.categories.Expense,
-    ...document.categories.Income,
-    ...document.expenses.map((transaction) => transaction.category),
-    ...document.incomes.map((transaction) => transaction.category)
-  ])).sort((first, second) => first.localeCompare(second)), [document]);
+  const labels = useMemo(() => categoryLabels(document, scope, ["Expense", "Income"]), [document, scope]);
+  const categories = [...labels.names].sort((first, second) => first.localeCompare(second));
+  const categoryFilter = labels.names.includes(category) ? category : "";
   const rangeStart = dateFilterMode === "month" ? month : startMonth;
   const rangeEnd = dateFilterMode === "month" ? month : endMonth;
   const selectedMonths = useMemo(() => {
@@ -51,14 +51,15 @@ export function TransactionsScreen({
       ...document.incomes.map((transaction) => ({ type: "Income" as const, transaction }))
     ];
     return source
+      .filter((entry) => inScope(entry.transaction, scope))
       .filter((entry) => type === "All" || entry.type === type)
-      .filter((entry) => category === "All" || entry.transaction.category === category)
+      .filter((entry) => !categoryFilter || labels.label(entry.transaction.category, scopeOf(entry.transaction)) === categoryFilter)
        .filter((entry) => (!rangeStart || entry.transaction.date.slice(0, 7) >= rangeStart)
           && (!rangeEnd || entry.transaction.date.slice(0, 7) <= rangeEnd))
       .filter((entry) => {
         const value = [
           entry.transaction.description,
-          entry.transaction.category,
+          labels.label(entry.transaction.category, scopeOf(entry.transaction)),
           entry.transaction.date,
           entry.transaction.behavior_date ?? ""
         ].join(" ").toLocaleLowerCase();
@@ -71,14 +72,14 @@ export function TransactionsScreen({
             || first.transaction.category.localeCompare(second.transaction.category);
           return descending ? -compared : compared;
         }
-        const firstValue = first.transaction[sortKey];
-        const secondValue = second.transaction[sortKey];
+        const firstValue = sortKey === "category" ? labels.label(first.transaction.category, scopeOf(first.transaction)) : first.transaction.amount;
+        const secondValue = sortKey === "category" ? labels.label(second.transaction.category, scopeOf(second.transaction)) : second.transaction.amount;
         const compared = typeof firstValue === "number" && typeof secondValue === "number"
           ? firstValue - secondValue
           : String(firstValue).localeCompare(String(secondValue));
         return descending ? -compared : compared;
       });
-  }, [document, type, category, query, rangeStart, rangeEnd, sortKey, descending]);
+  }, [document, scope, labels, type, categoryFilter, query, rangeStart, rangeEnd, sortKey, descending]);
 
   const flexibleCosts = transactions
     .filter((entry) => entry.type === "Expense")
@@ -86,8 +87,8 @@ export function TransactionsScreen({
   const flexibleIncome = transactions
     .filter((entry) => entry.type === "Income")
     .reduce((total, entry) => total + entry.transaction.amount, 0);
-  const recurringIncome = selectedMonths.reduce((total, month) => total + getActiveMonthlyIncome(document, month), 0);
-  const recurringCosts = selectedMonths.reduce((total, month) => total + sumFixedCosts(document, month), 0);
+  const recurringIncome = scope === "travel" ? 0 : selectedMonths.reduce((total, month) => total + getActiveMonthlyIncome(document, month), 0);
+  const recurringCosts = scope === "travel" ? 0 : selectedMonths.reduce((total, month) => total + sumFixedCosts(document, month), 0);
   const totalIncome = recurringIncome + flexibleIncome;
   const totalCosts = flexibleCosts + recurringCosts;
   const totalIncomeDifference = totalIncome - totalCosts;
@@ -126,8 +127,9 @@ export function TransactionsScreen({
             <option value="Expense">Expenses</option>
             <option value="Income">Income</option>
           </select>
-          <select aria-label="Filter by category" value={category} onChange={(event) => setCategory(event.target.value)}>
-            <option value="All">All categories</option>
+          <ScopeSelect label="Transaction scope filter" value={scope} onChange={(value) => { setScope(value); setCategory(""); }} />
+          <select aria-label="Filter by category" value={categoryFilter} onChange={(event) => setCategory(event.target.value)}>
+            <option value="">All categories</option>
             {categories.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
           </select>
           <div className="segmented-control" aria-label="Transaction date filter">
@@ -144,7 +146,7 @@ export function TransactionsScreen({
             <input aria-label="Filter from booking month" type="month" value={startMonth} onChange={(event) => setStartMonth(event.target.value)} />
             <input aria-label="Filter to booking month" type="month" value={endMonth} onChange={(event) => setEndMonth(event.target.value)} />
           </>}
-          <Button variant="ghost" onClick={() => { setQuery(""); setType("All"); setCategory("All"); setDateFilterMode("range"); setStartMonth(""); setEndMonth(""); }}>Clear filters</Button>
+          <Button variant="ghost" onClick={() => { setQuery(""); setType("All"); setScope(defaultScope); setCategory(""); setDateFilterMode("range"); setStartMonth(""); setEndMonth(""); }}>Clear filters</Button>
         </div>
       </Card>
 
@@ -187,7 +189,7 @@ export function TransactionsScreen({
                       </span>
                     </td>
                     <td>{transaction.date}{transaction.behavior_date ? <span className="subtle-line">Spent {transaction.behavior_date}</span> : null}</td>
-                    <td>{transaction.category}</td>
+                    <td>{labels.label(transaction.category, scopeOf(transaction))}</td>
                     <td>{transaction.description || "—"}</td>
                     <td className={"number " + (transactionType === "Expense" ? "amount-expense" : "amount-income")}>
                       {transactionType === "Expense" ? "−" : "+"}{formatCurrency(transaction.amount)}

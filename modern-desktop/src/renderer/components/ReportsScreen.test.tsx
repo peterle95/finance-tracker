@@ -6,7 +6,7 @@ import { ProjectionScreen } from "./ProjectionScreen";
 import { ReportsScreen } from "./ReportsScreen";
 
 describe("ReportsScreen history", () => {
-  it("offers Python-compatible history breakdown controls", async () => {
+  it("offers legacy history breakdown controls", async () => {
     const user = userEvent.setup();
     const document = defaultDocument();
     document.categories.Expense.push("__proto__");
@@ -48,6 +48,43 @@ describe("ReportsScreen breakdown", () => {
     fireEvent.change(screen.getByLabelText("Report from month"), { target: { value: "2026-01" } });
     fireEvent.change(screen.getByLabelText("Report to month"), { target: { value: "2026-02" } });
     expect(screen.getByText("2026-01 to 2026-02")).toBeTruthy();
+  });
+
+  it("separates same-name categories in All and excludes recurring records from Travel charts and exports", async () => {
+    const user = userEvent.setup();
+    const document = defaultDocument();
+    const month = currentMonth();
+    document.travel_categories = { Expense: ["Food", "Fixed Costs"], Income: [] };
+    document.budget_settings.monthly_income = 500;
+    document.budget_settings.fixed_costs = [{ amount: 50, description: "Rent", start_date: month + "-01", end_date: null }];
+    document.expenses = [
+      { date: month + "-01", amount: 10, category: "Food", description: "" },
+      { date: month + "-01", amount: 30, category: "Food", description: "", scope: "travel" },
+      { date: month + "-01", amount: 5, category: "Fixed Costs", description: "", scope: "travel" }
+    ];
+    const exportReport = vi.fn();
+    render(<ReportsScreen document={document} onExport={exportReport} />);
+    await user.click(screen.getByText("Include fixed costs"));
+    expect(screen.getByText("Food (Home)")).toBeTruthy();
+    expect(screen.getByText("Food (Travel)")).toBeTruthy();
+    expect(screen.getByText("Fixed Costs")).toBeTruthy();
+    expect(screen.getByText("Fixed Costs (Travel)")).toBeTruthy();
+    const exportButton = screen.getByRole("button", { name: "Export report" });
+    await user.click(exportButton);
+    expect(exportReport.mock.lastCall?.[1]).toMatch(/Scope: All[\s\S]*Fixed Costs: 50,00[\s\S]*Food \(Travel\): 30,00[\s\S]*Food \(Home\): 10,00[\s\S]*Fixed Costs \(Travel\): 5,00/);
+
+    await user.selectOptions(screen.getByLabelText("Report scope"), "travel");
+    expect(screen.getByText("Fixed Costs").textContent).toContain("5,00");
+    expect(screen.queryByText("Include fixed costs")).toBeNull();
+    expect(screen.getByText("Food")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "History" }));
+    await user.selectOptions(screen.getByLabelText("History breakdown"), "over-under");
+    await user.click(exportButton);
+    expect(exportReport.mock.lastCall?.[1]).toMatch(/Scope: Travel[\s\S]*Total Income 0,00[\s\S]*Total Expenses 35,00/);
+
+    await user.selectOptions(screen.getByLabelText("Report scope"), "home");
+    await user.click(exportButton);
+    expect(exportReport.mock.lastCall?.[1]).toMatch(/Scope: Home[\s\S]*Total Income 500,00[\s\S]*Total Expenses 60,00/);
   });
 });
 

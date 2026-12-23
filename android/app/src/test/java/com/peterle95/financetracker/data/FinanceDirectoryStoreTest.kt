@@ -1,6 +1,8 @@
 package com.peterle95.financetracker.data
 
+import com.peterle95.financetracker.domain.CategoryScope
 import com.peterle95.financetracker.domain.Loan
+import com.peterle95.financetracker.domain.ReportScope
 import com.peterle95.financetracker.domain.SavingsGoal
 import com.peterle95.financetracker.domain.TransactionType
 import kotlinx.coroutines.runBlocking
@@ -16,7 +18,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import kotlin.system.measureNanoTime
 
@@ -135,6 +136,54 @@ class FinanceDirectoryStoreTest {
     }
 
     @Test
+    fun retryAfterCommittedAppendWithFailedVerificationDoesNotWriteAgain() = runBlocking {
+        val directory = migratedDirectory()
+        val store = FinanceDirectoryStore(directory)
+        val type = TransactionType.Expense
+        val loaded = store.reload().document
+        val owner = loaded.categories.forEntry(type, CategoryScope.Home).single { it.name == "Food" }.owner
+        val filename = FinanceDirectoryStore.transactionFilename(type, owner.fileKey)
+        directory.failNextVerificationFor = filename
+
+        suspend fun save(isRetry: Boolean = false, amount: Double = 7.0) =
+            store.addTransaction(type, "2026-08-01", amount, "Food", "Dinner", null, "draft", owner = owner, isRetry = isRetry)
+
+        expectFailure("Verification read failed") { save() }
+        assertEquals(loaded, store.document.value)
+        assertEquals(2, directory.element(filename).jsonArray.size)
+        directory.clearOperations()
+
+        expectFailure("different or duplicate data") { save(isRetry = true, amount = 8.0) }
+        save(isRetry = true)
+        assertTrue(directory.writes.isEmpty())
+        assertEquals(2, directory.element(filename).jsonArray.size)
+        assertEquals(7.0, store.document.value.transactions.single { it.exportId == "draft" }.amount, 0.0)
+    }
+
+    @Test
+    fun retryRejectsAttemptIdAlreadyRecordedUnderAnotherOwner() = runBlocking {
+        val directory = migratedDirectory()
+        val store = FinanceDirectoryStore(directory)
+        val type = TransactionType.Expense
+        val owners = store.reload().document.categories.forEntry(type, CategoryScope.Home)
+        val source = owners.single { it.name == "Food" }.owner
+        val target = owners.single { it.name == "Travel" }.owner
+        val sourceFile = FinanceDirectoryStore.transactionFilename(type, source.fileKey)
+        val targetFile = FinanceDirectoryStore.transactionFilename(type, target.fileKey)
+        directory.failNextVerificationFor = sourceFile
+        expectFailure("Verification read failed") {
+            store.addTransaction(type, "2026-08-01", 7.0, "Food", "Dinner", null, "draft", owner = source)
+        }
+        directory.clearOperations()
+        expectFailure("already recorded in another category") {
+            store.addTransaction(type, "2026-08-01", 7.0, "Travel", "Dinner", null, "draft", owner = target, isRetry = true)
+        }
+        assertTrue(directory.writes.isEmpty())
+        assertTrue(directory.element(targetFile).jsonArray.isEmpty())
+        assertEquals(2, directory.element(sourceFile).jsonArray.size)
+    }
+
+    @Test
     fun savingsAllocationUsesLatestBalanceAndExternalGoals() = runBlocking {
         val directory = migratedDirectory()
         val store = FinanceDirectoryStore(directory)
@@ -223,11 +272,13 @@ class FinanceDirectoryStoreTest {
         directory.clearOperations()
 
         store.setCategories(TransactionType.Expense, listOf("Food", "Travel", "Fóód"))
-        assertTrue(directory.files.containsKey("transactions_expense_food-2.json"))
+        val newFile = directory.writes.single { it.startsWith("transactions_expense_") }
+        assertTrue(newFile.matches(Regex("transactions_expense_food-[a-f0-9]{32}\\.json")))
+        assertTrue(directory.files.containsKey(newFile))
         assertFalse(directory.writes.contains("transactions_expense_food.json"))
 
         store.setCategories(TransactionType.Expense, listOf("Food", "Travel"))
-        assertFalse(directory.files.containsKey("transactions_expense_food-2.json"))
+        assertFalse(directory.files.containsKey(newFile))
 
         expectFailure("Cannot delete category with transactions: Food") {
             store.setCategories(TransactionType.Expense, listOf("Travel"))
@@ -244,9 +295,103 @@ class FinanceDirectoryStoreTest {
         expectFailure("Cannot delete category with transactions: Dining") {
             store.setCategories(TransactionType.Expense, listOf("Travel", "Cafe"))
         }
-        assertFalse(directory.files.containsKey("transactions_expense_cafe.json"))
+        assertFalse(directory.files.keys.any { it.startsWith("transactions_expense_cafe") })
         assertEquals(listOf("Salary", "Gift"), store.document.value.categories.incomes)
         assertEquals(store.document.value, store.reload().document)
+    }
+
+    @Test
+    fun pinnedTravelOwnerSavesAfterModeSyncWithoutTouchingHomeOrPreferences() = runBlocking {
+        val directory = migratedDirectory()
+        val type = TransactionType.Expense
+        val travelPreferences = """{"travel_mode":{"default_recording_mode":"travel","default_reporting_scope":"home","future":1}}"""
+        directory.files["preferences.json"] = travelPreferences
+        val store = FinanceDirectoryStore(directory)
+        val loaded = store.reload().document
+        assertEquals(CategoryScope.Travel, loaded.travelMode.recordingMode)
+        assertEquals(ReportScope.Home, loaded.travelMode.defaultReportingScope)
+        assertTrue(loaded.categories.forEntry(type, CategoryScope.Travel).isEmpty())
+        val homeBefore = directory.files.getValue("transactions_expense_food.json")
+        val root = directory.element("categories.json").jsonObject
+        directory.files["categories.json"] = JsonObject(root + ("future" to JsonPrimitive("kept"))).toString()
+
+        store.addCategory(type, CategoryScope.Travel, "Food")
+        expectFailure("already exists") { store.addCategory(type, CategoryScope.Travel, "food") }
+        val owner = store.document.value.categories.forEntry(type, CategoryScope.Travel).single().owner
+        assertTrue(owner.fileKey.matches(Regex("travel-food-[a-f0-9]{32}")))
+        val filename = FinanceDirectoryStore.transactionFilename(type, owner.fileKey)
+        assertEquals(travelPreferences, directory.files["preferences.json"])
+        assertEquals("kept", directory.element("categories.json").jsonObject.getValue("future").jsonPrimitive.content)
+
+        val homePreferences = """{"travel_mode":{"recording_mode":"home","default_recording_mode":"travel"}}"""
+        directory.files["preferences.json"] = homePreferences
+        directory.clearOperations()
+        expectFailure("Recording mode changed") { store.addCategory(type, CategoryScope.Travel, "Train") }
+        assertTrue(directory.writes.isEmpty())
+        assertEquals(CategoryScope.Travel, store.document.value.travelMode.recordingMode)
+        assertEquals(CategoryScope.Home, store.reload().document.travelMode.recordingMode)
+
+        directory.clearOperations()
+        store.addTransaction(type, "2026-09-01", 11.0, "Food", "Pinned", "2026-08-31", "pinned", owner = owner)
+        assertEquals(listOf(filename), directory.writes)
+        assertEquals(homePreferences, directory.files["preferences.json"])
+        assertEquals(homeBefore, directory.files["transactions_expense_food.json"])
+        val row = directory.element(filename).jsonArray.single().jsonObject
+        assertEquals("2026-08-31", row.getValue("behavior_date").jsonPrimitive.content)
+        assertFalse("scope" in row)
+        assertEquals(CategoryScope.Travel, store.document.value.transactions.single { it.exportId == "pinned" }.scope)
+    }
+
+    @Test
+    fun scopedCategoryReplacementDoesNotReviveAnOldOwner() = runBlocking {
+        val directory = migratedDirectory()
+        val type = TransactionType.Expense
+        val store = FinanceDirectoryStore(directory)
+        store.reload()
+        store.addCategory(type, CategoryScope.Home, "Dining")
+        val original = store.document.value.categories.forEntry(type, CategoryScope.Home).single { it.name == "Dining" }.owner
+        store.deleteCategory(original)
+        store.addCategory(type, CategoryScope.Home, "Dining")
+        val replacement = store.document.value.categories.forEntry(type, CategoryScope.Home).single { it.name == "Dining" }.owner
+        assertFalse(original == replacement)
+
+        directory.clearOperations()
+        expectFailure("Choose a replacement") {
+            store.addTransaction(type, "2026-08-01", 1.0, "Dining", "Old draft", null, owner = original)
+        }
+        assertTrue(directory.writes.isEmpty())
+        val filename = FinanceDirectoryStore.transactionFilename(type, replacement.fileKey)
+        assertTrue(directory.element(filename).jsonArray.isEmpty())
+    }
+
+    @Test
+    fun scopedEditRejectsOtherScopeAndSourceThatMovedAfterOpening() = runBlocking {
+        val directory = migratedDirectory()
+        directory.files["preferences.json"] = """{"travel_mode":{"recording_mode":"travel"}}"""
+        val type = TransactionType.Expense
+        val store = FinanceDirectoryStore(directory)
+        store.reload()
+        store.addCategory(type, CategoryScope.Travel, "Food")
+        val home = store.document.value.transactions.single { it.exportId == "food-1" }.owner!!
+        val travel = store.document.value.categories.forEntry(type, CategoryScope.Travel).single().owner
+        val homeFile = FinanceDirectoryStore.transactionFilename(type, home.fileKey)
+        val travelFile = FinanceDirectoryStore.transactionFilename(type, travel.fileKey)
+
+        directory.clearOperations()
+        expectFailure("cannot move a transaction to another scope") {
+            store.updateTransaction("food-1", type, "2026-08-01", 1.0, "Food", "Edit", null, travel, home)
+        }
+        assertTrue(directory.writes.isEmpty())
+        directory.files[travelFile] = directory.files.getValue(homeFile)
+        directory.files[homeFile] = "[]"
+        expectFailure("Transaction moved or was removed") {
+            store.updateTransaction("food-1", type, "2026-08-01", 1.0, "Food", "Edit", null, home, home)
+        }
+        assertTrue(directory.writes.isEmpty())
+
+        store.updateTransaction("food-1", type, "2026-08-01", 1.0, "Food", "Edit", null, travel, travel)
+        assertEquals(listOf(travelFile), directory.writes)
+        assertEquals("kept", directory.element(travelFile).jsonArray.single().jsonObject.getValue("extra").jsonPrimitive.content)
     }
 
     @Test
@@ -415,12 +560,8 @@ class FinanceDirectoryStoreTest {
     )
 
     private suspend fun expectFailure(message: String, block: suspend () -> Unit) {
-        try {
-            block()
-            fail("Expected failure containing: $message")
-        } catch (error: Throwable) {
-            assertTrue("Expected <$message>, got <${error.message}>", error.message.orEmpty().contains(message))
-        }
+        val error = runCatching { block() }.exceptionOrNull()
+        assertTrue("Expected <$message>, got <${error?.message}>", error?.message.orEmpty().contains(message))
     }
 
     private class InMemoryFinanceDirectory(
@@ -431,6 +572,8 @@ class FinanceDirectoryStoreTest {
         val reads = mutableListOf<String>()
         var listings = 0
         var corruptWrites = false
+        var failNextVerificationFor: String? = null
+        private var verificationFailureArmedFor: String? = null
         var delayMillis = 0L
 
         override suspend fun listFiles(): List<String> {
@@ -442,12 +585,20 @@ class FinanceDirectoryStoreTest {
         override suspend fun readText(name: String): String? {
             reads += name
             delay(delayMillis)
+            if (verificationFailureArmedFor == name) {
+                verificationFailureArmedFor = null
+                error("Verification read failed")
+            }
             return files[name]
         }
         override suspend fun writeText(name: String, content: String) {
             writes += name
             delay(delayMillis)
             files[name] = if (corruptWrites) "{}" else content
+            if (failNextVerificationFor == name) {
+                failNextVerificationFor = null
+                verificationFailureArmedFor = name
+            }
         }
 
         override suspend fun delete(name: String) {

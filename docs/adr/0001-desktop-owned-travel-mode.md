@@ -12,6 +12,6 @@ Finance Tracker Modern owns the shared Home / Travel recording mode. The switch 
 
 ## Compatibility
 
-The [current shared data contract](../../shared/finance_data_schema.md#categories-and-transaction-file-identity) requires names to be unique within each transaction type and keys budget limits by name. Before rollout, define stable scoped category identity and verify that older clients cannot mix scopes or strip shared settings when they read and write the same directory.
+The [shared data contract](../../shared/finance_data_schema.md#categories-and-transaction-file-identity) keeps the existing category file identity and derives the transaction scope from its owning category. Missing scope means Home, so old finance data needs no conversion. Upgrade both active clients before entering Travel data; retire the Tkinter client, which does not understand scope.
 
-This decision fixes the behavior, not the layout. The [three prototypes](../prototypes/travel-mode.html) are for choosing the desktop and phone layouts before implementing the feature.
+Keep the existing desktop and phone layouts. Add only the recording mode button, reporting filters, settings, and category controls to the existing screens.

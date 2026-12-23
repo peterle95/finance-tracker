@@ -24,7 +24,8 @@ import type {
   DataLoadResult,
   FinanceDocument,
   FinanceTransaction,
-  TransactionType
+  TransactionType,
+  TravelModeSettings
 } from "../shared/types";
 import { BudgetScreen } from "./components/BudgetScreen";
 import { CategoryLimitsScreen } from "./components/CategoryLimitsScreen";
@@ -73,7 +74,7 @@ const navigation: Array<{ page: Page; label: string; icon: typeof LayoutDashboar
   { page: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { page: "transactions", label: "Transactions", icon: ReceiptText },
   { page: "budget", label: "Budget", icon: WalletCards },
-  { page: "category-limits", label: "Category limits", icon: SlidersHorizontal },
+  { page: "category-limits", label: "Categories", icon: SlidersHorizontal },
   { page: "goals", label: "Goals", icon: Target },
   { page: "reports", label: "Reports", icon: BarChart3 },
   { page: "net-worth", label: "Net worth", icon: LineChart },
@@ -84,6 +85,7 @@ const navigation: Array<{ page: Page; label: string; icon: typeof LayoutDashboar
 interface EditorState {
   type: TransactionType;
   transaction?: FinanceTransaction;
+  document: FinanceDocument;
 }
 
 function initialTheme(): Theme {
@@ -118,6 +120,7 @@ export function App() {
   const [keyboardSettings, setKeyboardSettings] = useState<KeyboardNavigationSettings>(initialKeyboardNavigation);
   const [collapsed, setCollapsed] = useState(false);
   const [toast, setToast] = useState("");
+  const toastTimer = useRef<number | undefined>(undefined);
   const [conflicts, setConflicts] = useState<DataConflict[]>([]);
   const [conflictFile, setConflictFile] = useState<string | null>(null);
   const editorReturnFocus = useRef<HTMLElement | null>(null);
@@ -144,13 +147,20 @@ export function App() {
     void loadData();
   }, []);
 
-  function applyLoadResult(result: DataLoadResult) {
+  function showToast(message: string, transient = false) {
+    window.clearTimeout(toastTimer.current);
+    setToast(message);
+    if (transient) toastTimer.current = window.setTimeout(() => setToast(""), 2000);
+  }
+
+  function applyLoadResult(result: DataLoadResult, success = "") {
     setDocument(result.document);
     setConnection(result.connection);
     const nextConflicts = result.conflicts ?? [];
     setConflicts(nextConflicts);
     const conflictWarnings = new Set(nextConflicts.map((conflict) => `Ignored conflict file: ${conflict.fileName}`));
-    setToast(result.warnings?.filter((warning) => !conflictWarnings.has(warning)).join(" ") ?? "");
+    const warning = result.warnings?.filter((message) => !conflictWarnings.has(message)).join(" ");
+    showToast(warning || success, !warning && Boolean(success));
     setLoading(false);
   }
 
@@ -180,42 +190,44 @@ export function App() {
     applyLoadResult(await window.finance.createDataFile());
   }
 
-  async function persist(next: FinanceDocument) {
-    if (!financeDocument) {
+  async function persist(next: FinanceDocument, previous = financeDocument) {
+    if (!previous) {
       return;
     }
-    const previous = financeDocument;
-    setDocument(next);
+    if (previous === financeDocument) setDocument(next);
     setSaving(true);
     try {
       const result = await window.finance.saveDocument(previous, next);
-      applyLoadResult(result);
-      setToast("Saved to the shared finance file.");
+      applyLoadResult(result, "Saved to the shared finance file.");
     } catch (error) {
-      setDocument(previous);
-      setToast(error instanceof Error ? error.message : "Save failed. Reload the file before trying again.");
+      setDocument((current) => current === next ? previous : current);
+      showToast(error instanceof Error ? error.message : "Save failed. Reload the file before trying again.");
     } finally {
       setSaving(false);
-      window.setTimeout(() => setToast(""), 2000);
     }
   }
 
   function saveTransaction(type: TransactionType, transaction: FinanceTransaction, original?: FinanceTransaction) {
-    if (!financeDocument) {
+    const previous = editor?.document;
+    if (!previous) {
       return;
     }
-    const currentSource = type === "Expense" ? financeDocument.expenses : financeDocument.incomes;
-    const next = cloneDocument(financeDocument);
+    const currentSource = type === "Expense" ? previous.expenses : previous.incomes;
+    const next = cloneDocument(previous);
     const source = type === "Expense" ? next.expenses : next.incomes;
     const index = transaction.id
       ? source.findIndex((entry) => entry.id === transaction.id)
       : original ? currentSource.indexOf(original) : -1;
+    if (original && index < 0) {
+      showToast("This transaction changed. Reload the data before editing.");
+      return;
+    }
     if (index >= 0) {
       source[index] = transaction;
     } else {
       source.push(transaction);
     }
-    void persist(next);
+    void persist(next, previous);
   }
 
   function deleteTransaction(type: TransactionType, transaction: FinanceTransaction) {
@@ -239,8 +251,7 @@ export function App() {
   async function exportText(defaultName: string, text: string) {
     const filePath = await window.finance.exportText(defaultName, text);
     if (filePath) {
-      setToast("Report exported.");
-      window.setTimeout(() => setToast(""), 2000);
+      showToast("Report exported.", true);
     }
   }
 
@@ -249,8 +260,9 @@ export function App() {
   }
 
   function openEditor(type: TransactionType, transaction?: FinanceTransaction) {
+    if (!financeDocument) return;
     editorReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setEditor({ type, transaction });
+    setEditor({ type, transaction, document: financeDocument });
   }
 
   useEffect(() => {
@@ -280,9 +292,8 @@ export function App() {
       </button> : null}
     </div> : null}
     {conflictFile ? <ConflictResolver fileName={conflictFile} conflicts={conflicts} onClose={() => setConflictFile(null)} onResolved={(result) => {
-      applyLoadResult(result);
+      applyLoadResult(result, "Sync conflict resolved.");
       setConflictFile(null);
-      setToast("Sync conflict resolved.");
     }} /> : null}
   </>;
 
@@ -315,6 +326,12 @@ export function App() {
   const defaultRanges = normalizeDefaultRangeSettings(activeDocument.budget_settings.default_ranges);
   const defaultBehaviors = normalizeDefaultBehaviorSettings(activeDocument.budget_settings.default_behaviors);
 
+  function updateTravelMode(settings: TravelModeSettings) {
+    const updated = cloneDocument(activeDocument);
+    updated.budget_settings.travel_mode = { ...updated.budget_settings.travel_mode, ...settings };
+    void persist(updated);
+  }
+
   function content() {
     switch (page) {
       case "transactions":
@@ -322,7 +339,7 @@ export function App() {
       case "budget":
         return <BudgetScreen document={activeDocument} defaultRanges={defaultRanges} defaultBehaviors={defaultBehaviors} onSave={(next) => void persist(next)} />;
       case "category-limits":
-        return <CategoryLimitsScreen document={activeDocument} onSave={(next) => void persist(next)} />;
+        return <CategoryLimitsScreen document={activeDocument} saving={saving} onModeChange={(mode) => updateTravelMode({ recording_mode: mode })} onSave={(next) => void persist(next)} />;
       case "goals":
         return <GoalsScreen document={activeDocument} onSave={(next) => void persist(next)} onExport={(name, text) => void exportText(name, text)} />;
       case "reports":
@@ -334,7 +351,7 @@ export function App() {
       case "reconciliation":
         return <ReconciliationScreen document={activeDocument} onSave={(next) => void persist(next)} />;
       case "settings":
-        return <SettingsScreen document={activeDocument} connection={connection} theme={theme} reducedMotion={reducedMotion} defaultRanges={defaultRanges} defaultBehaviors={defaultBehaviors} keyboardNavigation={keyboardSettings} onKeyboardNavigationChange={updateKeyboardSettings} onKeyboardNavigationReset={() => updateKeyboardSettings(DEFAULT_KEYBOARD_NAVIGATION)} onThemeChange={setTheme} onReducedMotionChange={setReducedMotion} onDefaultRangesChange={(next) => {
+        return <SettingsScreen document={activeDocument} connection={connection} theme={theme} reducedMotion={reducedMotion} defaultRanges={defaultRanges} defaultBehaviors={defaultBehaviors} saving={saving} onTravelModeChange={updateTravelMode} keyboardNavigation={keyboardSettings} onKeyboardNavigationChange={updateKeyboardSettings} onKeyboardNavigationReset={() => updateKeyboardSettings(DEFAULT_KEYBOARD_NAVIGATION)} onThemeChange={setTheme} onReducedMotionChange={setReducedMotion} onDefaultRangesChange={(next) => {
           const updated = cloneDocument(activeDocument);
           updated.budget_settings.default_ranges = next;
           void persist(updated);
@@ -391,7 +408,7 @@ export function App() {
       {editor ? (
         <TransactionEditor
           open
-          document={activeDocument}
+          document={editor.document}
           type={editor.type}
           transaction={editor.transaction}
           onOpenChange={(open) => { if (!open) setEditor(null); }}

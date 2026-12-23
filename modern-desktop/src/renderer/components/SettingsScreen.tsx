@@ -2,10 +2,11 @@ import { FileCog, Keyboard, Moon, RefreshCw, ShieldAlert, SlidersHorizontal, Sun
 import { useState } from "react";
 import type { DefaultBehaviorSettings } from "../../shared/behavior-settings";
 import type { DefaultRangeSettings } from "../../shared/range-settings";
-import type { DataConnection, FinanceDocument } from "../../shared/types";
+import { CATEGORY_SCOPES, travelMode } from "../../shared/travel-mode";
+import type { CategoryScope, DataConnection, FinanceDocument, TravelModeSettings } from "../../shared/types";
 import { DefaultBehaviorsDialog } from "./DefaultBehaviorsDialog";
 import { DefaultRangesDialog } from "./DefaultRangesDialog";
-import { Button, Card, PageHeader } from "./ui";
+import { Button, Card, PageHeader, ScopeSelect } from "./ui";
 import type { KeyboardNavigationSettings } from "../keyboard-navigation";
 
 
@@ -16,6 +17,8 @@ interface SettingsScreenProps {
   reducedMotion: boolean;
   defaultRanges: DefaultRangeSettings;
   defaultBehaviors: DefaultBehaviorSettings;
+  saving?: boolean;
+  onTravelModeChange(settings: TravelModeSettings): void;
   onThemeChange(theme: "dark" | "light"): void;
   onReducedMotionChange(reduced: boolean): void;
   onDefaultRangesChange(settings: DefaultRangeSettings): void;
@@ -37,6 +40,8 @@ export function SettingsScreen({
   reducedMotion,
   defaultRanges,
   defaultBehaviors,
+  saving,
+  onTravelModeChange,
   onThemeChange,
   onReducedMotionChange,
   onDefaultRangesChange,
@@ -52,6 +57,7 @@ export function SettingsScreen({
 }: SettingsScreenProps) {
   const [defaultRangesOpen, setDefaultRangesOpen] = useState(false);
   const [defaultBehaviorsOpen, setDefaultBehaviorsOpen] = useState(false);
+  const mode = travelMode(document.budget_settings);
   const activationKeyError = keyboardNavigation.activationKey.length !== 1 || keyboardNavigation.activationKey !== " " && /\s/.test(keyboardNavigation.activationKey)
     ? "Use one non-space key."
     : null;
@@ -66,9 +72,9 @@ export function SettingsScreen({
 
       <div className="two-column">
         <Card>
-          <div className="card-heading"><div><p className="eyebrow">Data connection</p><h2>Shared finance_data.json</h2></div><FileCog size={24} /></div>
+          <div className="card-heading"><div><p className="eyebrow">Data connection</p><h2>Shared finance directory</h2></div><FileCog size={24} /></div>
           <p className="path-copy">{connection.path ?? "No file connected"}</p>
-          <p className="muted-copy">Every save reloads the current file first, then writes the full updated JSON atomically. Unknown fields stay in place for Python and Android compatibility.</p>
+          <p className="muted-copy">Each change updates the JSON files that own it. Keep the whole directory synced with Android.</p>
           <div className="button-group settings-actions">
             <Button onClick={onChooseFile}><Upload size={16} /> Choose file</Button>
             <Button variant="secondary" onClick={onCreateFile}>Create new file</Button>
@@ -118,6 +124,17 @@ export function SettingsScreen({
           <p className="muted-copy">Choose carryover, projection, net-worth, and report behavior used when screens open.</p>
           <Button variant="secondary" onClick={() => setDefaultBehaviorsOpen(true)}><SlidersHorizontal size={16} /> Change default behaviors</Button>
         </Card>
+        <Card>
+          <div className="card-heading"><div><p className="eyebrow">Workspace behavior</p><h2>Travel mode defaults</h2></div></div>
+          <div className="form-grid compact-form">
+            <ScopeSelect<CategoryScope> label="Default recording mode" scopes={CATEGORY_SCOPES} value={mode.defaultRecording} disabled={saving} onChange={(value) => onTravelModeChange({
+              default_recording_mode: value,
+              ...(!CATEGORY_SCOPES.some((scope) => scope === document.budget_settings.travel_mode?.recording_mode) ? { recording_mode: mode.recording } : {})
+            })} />
+            <ScopeSelect label="Default reporting scope" value={mode.defaultReporting} disabled={saving} onChange={(value) => onTravelModeChange({ default_reporting_scope: value })} />
+            <div className="form-actions span-two"><Button variant="ghost" disabled={saving} onClick={() => onTravelModeChange({ recording_mode: mode.defaultRecording })}>Reset recording mode to default</Button></div>
+          </div>
+        </Card>
       </div>
 
       <DefaultRangesDialog open={defaultRangesOpen} settings={defaultRanges} onOpenChange={setDefaultRangesOpen} onSave={onDefaultRangesChange} />
@@ -127,7 +144,7 @@ export function SettingsScreen({
         <ShieldAlert size={22} />
         <div>
           <h2>Syncthing safety</h2>
-          <p>This file is the single source of truth. Avoid editing it from this app, the Python app, and Android at the exact same second. Enable Syncthing versioning so any conflict can be recovered.</p>
+          <p>Avoid simultaneous edits on desktop and Android. Let the directory finish syncing before switching devices and enable Syncthing versioning for recovery.</p>
         </div>
       </Card>
 
@@ -136,8 +153,8 @@ export function SettingsScreen({
         <div className="compatibility-grid">
           <span>Expenses: {document.expenses.length}</span>
           <span>Income records: {document.incomes.length}</span>
-          <span>Expense categories: {document.categories.Expense.length}</span>
-          <span>Income categories: {document.categories.Income.length}</span>
+          <span>Expense categories: {document.categories.Expense.length + (document.travel_categories?.Expense.length ?? 0)}</span>
+          <span>Income categories: {document.categories.Income.length + (document.travel_categories?.Income.length ?? 0)}</span>
           <span>AI settings: preserved but unused in v1</span>
           <span>Unknown JSON fields: retained on save</span>
         </div>

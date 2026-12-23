@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assetAllocation,
+  autoAssignCategoryBudgets,
   autoDistributeGoals,
   createSnapshot,
   dailyBudgetDevelopment,
@@ -107,6 +108,19 @@ describe("shared finance compatibility", () => {
     ]);
     expect(historicalTotals(document, "Expense", 1, "2026-06", "behavior", false)[0].value).toBe(35);
     expect(historicalTotals(document, "Expense", 1, "2026-06", "behavior", true)[0].value).toBe(135);
+  });
+
+  it("ignores Travel expense actuals when auto-assigning Home limits", () => {
+    const document = defaultDocument();
+    document.budget_settings.monthly_income = 100;
+    document.expenses = [
+      { date: "2026-06-01", amount: 25, category: "Food", description: "" },
+      { date: "2026-06-02", amount: 100, category: "Food", description: "", scope: "travel" }
+    ];
+
+    const limits = autoAssignCategoryBudgets(document, "2026-06");
+    expect(limits.percentages.Food).toBe(25);
+    expect(limits.isOverspent).toBe(false);
   });
 
   it("requires snapshot history and finite projection inputs", () => {

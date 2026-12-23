@@ -4,11 +4,41 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 
 data class TransactionBookingDates(
     val date: String,
     val behaviorDate: String?,
 )
+
+data class TransactionDraft(
+    val type: TransactionType = TransactionType.Expense,
+    val amount: String = "",
+    val description: String = "",
+    val date: String = todayIsoDate(),
+    val isBnpl: Boolean = type == TransactionType.Expense,
+    val scope: CategoryScope? = null,
+    val owner: CategoryOwner? = null,
+    val directoryUri: String? = null,
+    val transactionId: String = UUID.randomUUID().toString(),
+    val saveAttempted: Boolean = false,
+) {
+    fun entryScope(recordingMode: CategoryScope): CategoryScope = scope ?: recordingMode
+
+    fun selectCategory(option: CategoryOption, recordingMode: CategoryScope, directoryUri: String): TransactionDraft {
+        if (belongsToOtherDirectory(directoryUri) || option.owner.type != type || option.owner.scope != entryScope(recordingMode)) {
+            return this
+        }
+        return copy(scope = option.owner.scope, owner = option.owner, directoryUri = directoryUri)
+    }
+
+    fun belongsToOtherDirectory(directoryUri: String?): Boolean = this.directoryUri != null && this.directoryUri != directoryUri
+
+    fun changeType(type: TransactionType): TransactionDraft =
+        if (this.type == type) this else copy(type = type, owner = null, isBnpl = type == TransactionType.Expense)
+
+    fun selectedCategory(options: List<CategoryOption>): CategoryOption? = options.firstOrNull { it.owner == owner }
+}
 
 object TransactionUiLogic {
     const val ALL_MONTHS_KEY = "ALL"
@@ -57,14 +87,19 @@ object TransactionUiLogic {
         categoryFilter: String,
         typeFilter: TransactionType?,
         searchText: String,
+        scope: ReportScope = ReportScope.All,
+        categoryScopeFilter: CategoryScope? = null,
     ): List<FinanceTransaction> {
         val normalizedSearch = searchText.trim()
         return transactions
             .filter { row ->
                 val rowMonth = row.date.take(7)
                 (selectedMonthKey == ALL_MONTHS_KEY || rowMonth == selectedMonthKey) &&
+                    scope.includes(row.scope) &&
                     (typeFilter == null || row.type == typeFilter) &&
-                    (categoryFilter.isBlank() || categoryFilter == "All" || row.category == categoryFilter) &&
+                    (categoryScopeFilter == null || row.scope == categoryScopeFilter) &&
+                    (categoryFilter.isBlank() || (categoryFilter == "All" && categoryScopeFilter == null) ||
+                        row.category == categoryFilter) &&
                     (
                         normalizedSearch.isBlank() ||
                             row.description.contains(normalizedSearch, ignoreCase = true)

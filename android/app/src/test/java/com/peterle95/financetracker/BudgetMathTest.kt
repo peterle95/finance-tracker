@@ -110,6 +110,7 @@ class BudgetMathTest {
             transactions = rows,
             month = "2026-06",
             includeNegativeCarryover = true,
+            carryoverMonths = 1,
             today = LocalDate.of(2026, 6, 1),
         )
 

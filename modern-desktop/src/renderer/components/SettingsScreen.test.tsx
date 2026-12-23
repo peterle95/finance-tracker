@@ -14,6 +14,7 @@ describe("SettingsScreen keyboard navigation prototype", () => {
     const onKeyboardNavigationReset = vi.fn();
     render(<SettingsScreen document={defaultDocument()} connection={{ path: null, isConnected: false }} theme="dark" reducedMotion={false}
       defaultRanges={DEFAULT_RANGE_SETTINGS} defaultBehaviors={DEFAULT_BEHAVIOR_SETTINGS} onThemeChange={vi.fn()} onReducedMotionChange={vi.fn()}
+      onTravelModeChange={vi.fn()}
       onDefaultRangesChange={vi.fn()} onDefaultBehaviorsChange={vi.fn()} onDefaultNetWorthPeriodChange={vi.fn()} onDefaultNetWorthBreakdownPeriodChange={vi.fn()}
       onChooseFile={vi.fn()} onCreateFile={vi.fn()} onReload={vi.fn()} keyboardNavigation={DEFAULT_KEYBOARD_NAVIGATION}
       onKeyboardNavigationChange={onKeyboardNavigationChange} onKeyboardNavigationReset={onKeyboardNavigationReset} />);

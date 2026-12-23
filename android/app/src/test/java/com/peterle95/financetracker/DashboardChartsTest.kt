@@ -1,15 +1,20 @@
 package com.peterle95.financetracker
 
 import com.peterle95.financetracker.domain.BarBreakdownMode
+import com.peterle95.financetracker.domain.CategoryOwner
+import com.peterle95.financetracker.domain.CategoryScope
 import com.peterle95.financetracker.domain.CategoryState
 import com.peterle95.financetracker.domain.ChartDisplayMode
 import com.peterle95.financetracker.domain.DashboardCharts
+import com.peterle95.financetracker.domain.FinanceAggregator
 import com.peterle95.financetracker.domain.FinanceTransaction
 import com.peterle95.financetracker.domain.ReportDateMode
+import com.peterle95.financetracker.domain.ReportScope
 import com.peterle95.financetracker.domain.TransactionType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -169,10 +174,70 @@ class DashboardChartsTest {
         )
 
         assertEquals(listOf(1, 2), chart.days)
-        assertEquals(700.0, chart.monthlyBudget, 0.0)
+        assertEquals(700.0, requireNotNull(chart.monthlyBudget), 0.0)
         assertEquals(listOf(40.0, 65.0), chart.cumulativeSpending)
         assertEquals(700.0 / 30.0, chart.budgetPace[0], 0.0001)
         assertEquals(700.0 * 2.0 / 30.0, chart.budgetPace[1], 0.0001)
+    }
+
+    @Test
+    fun allReportsKeepSameNamedCategoriesSeparateAndBudgetStatusHomeOnly() {
+        val home = CategoryOwner(TransactionType.Expense, "food", CategoryScope.Home)
+        val travel = CategoryOwner(TransactionType.Expense, "travel-food-demo", CategoryScope.Travel)
+        val rows = listOf(
+            transactions[0].copy(owner = home),
+            transactions[1].copy(owner = travel),
+        )
+        val chart = DashboardCharts.buildPieChart(
+            rows, budgetSettings, "2026-06", type = TransactionType.Expense,
+            includeFixedCosts = true, includeBaseIncome = false, showBudgetStatus = true,
+            sortByValue = false, dateMode = ReportDateMode.Normal, scope = ReportScope.All,
+        )
+        assertEquals(mapOf("Fixed Costs" to 500.0, "Food (Home)" to 40.0, "Food (Travel)" to 25.0),
+            chart.entries.associate { it.label to it.value },
+        )
+        assertTrue(chart.budgetInfo.single().startsWith("Food (Home):"))
+
+        val line = DashboardCharts.buildLineChart(
+            rows, "2026-06", "2026-06", emptySet(), ReportDateMode.Normal,
+            scope = ReportScope.All, selectedCategoryOwners = setOf(travel),
+        )
+        assertEquals("Food (Travel)", line.series.single().label)
+        assertEquals(listOf(25.0), line.series.single().values)
+    }
+
+    @Test
+    fun travelReportsNeverIncludeRecurringOrTargets() {
+        val travel = CategoryOwner(TransactionType.Expense, "travel-food-demo", CategoryScope.Travel)
+        val rows = transactions + transactions[1].copy(owner = travel, amount = 5.0)
+        val month = YearMonth.of(2026, 6)
+        val pie = DashboardCharts.buildPieChart(
+            rows, budgetSettings, month.toString(), type = TransactionType.Expense,
+            includeFixedCosts = true, includeBaseIncome = true, showBudgetStatus = true,
+            sortByValue = false, dateMode = ReportDateMode.Normal, scope = ReportScope.Travel,
+        )
+        assertEquals("Food", pie.entries.single().label)
+        assertEquals(5.0, pie.entries.single().value, 0.0)
+        assertTrue(pie.budgetInfo.isEmpty())
+
+        val bar = DashboardCharts.buildHistoricalBarChart(
+            rows, budgetSettings, categories, 2, month, TransactionType.Expense,
+            true, true, BarBreakdownMode.OverUnder, ChartDisplayMode.Value, ReportDateMode.Normal, ReportScope.Travel,
+        )
+        assertEquals(listOf(0.0, 5.0), bar.series.map { it.values.last() })
+        val pace = DashboardCharts.buildSpendingPaceChart(
+            rows, budgetSettings, month.toString(), month.atDay(2), ReportDateMode.Normal, ReportScope.Travel,
+        )
+        assertNull(pace.monthlyBudget)
+        assertTrue(pace.budgetPace.isEmpty())
+        assertEquals(listOf(0.0, 5.0), pace.cumulativeSpending)
+
+        val travelTotals = FinanceAggregator.buildInsightsSummary(rows, budgetSettings, month, scope = ReportScope.Travel).totals
+        val homeTotals = FinanceAggregator.buildInsightsSummary(rows, budgetSettings, month, scope = ReportScope.Home).totals
+        assertEquals(5.0, travelTotals.expenses, 0.0)
+        assertEquals(0.0, travelTotals.income, 0.0)
+        assertEquals(565.0, homeTotals.expenses, 0.0)
+        assertEquals(1700.0, homeTotals.income, 0.0)
     }
 
     private val categories = CategoryState(

@@ -54,6 +54,31 @@ describe("TransactionsScreen summary", () => {
     expect(screen.queryByText("Bus")).toBeNull();
   });
 
+  it("filters same-name category owners separately and omits recurring income for Travel", async () => {
+    const user = userEvent.setup();
+    const document = defaultDocument();
+    const date = currentMonth() + "-01";
+    document.travel_categories = { Expense: ["Food"], Income: [] };
+    document.budget_settings.monthly_income = 500;
+    document.expenses = [
+      { id: "home", date, amount: 35, category: "Food", description: "Home lunch" },
+      { id: "travel", date, amount: 20, category: "Food", description: "Travel lunch", scope: "travel" }
+    ];
+    render(<TransactionsScreen document={document} onAdd={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    const category = screen.getByLabelText("Filter by category");
+
+    await user.selectOptions(category, "Food (Home)");
+    expect(screen.getByText("Home lunch")).toBeTruthy();
+    expect(screen.queryByText("Travel lunch")).toBeNull();
+    await user.selectOptions(category, "Food (Travel)");
+    expect(screen.getByText("Travel lunch")).toBeTruthy();
+    expect(screen.queryByText("Home lunch")).toBeNull();
+    expect(screen.getByText(/480,00/)).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText("Transaction scope filter"), "travel");
+    expect(screen.queryByText(/480,00/)).toBeNull();
+    expect(screen.getByText(/-20,00/)).toBeTruthy();
+  });
+
   it("clears the default month filter", async () => {
     const user = userEvent.setup();
     const document = defaultDocument();

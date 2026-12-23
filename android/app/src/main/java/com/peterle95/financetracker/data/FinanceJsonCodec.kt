@@ -12,6 +12,7 @@ import com.peterle95.financetracker.domain.NetWorthMath
 import com.peterle95.financetracker.domain.SavingsGoal
 import com.peterle95.financetracker.domain.SavingsGoals
 import com.peterle95.financetracker.domain.TransactionType
+import com.peterle95.financetracker.domain.TravelMode
 import com.peterle95.financetracker.domain.todayIsoDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -34,6 +35,7 @@ data class FinanceDocument(
     val budgetSettings: JsonObject = buildJsonObject {},
     val categories: CategoryState = CategoryState(),
     val topLevelExtra: JsonObject = buildJsonObject {},
+    val travelMode: TravelMode = TravelMode(),
 ) {
     val budgetSettingsModel: BudgetSettings
         get() = BudgetSettings.fromJson(budgetSettings)
@@ -416,6 +418,9 @@ object FinanceJsonCodec {
                 hasAnyBalanceField = true,
             ),
         )
+
+    internal fun readRecord(row: JsonObject, type: TransactionType, index: Int): FinanceRecord =
+        row.toRecord(type, index)
 
     private fun JsonObject.toRecord(type: TransactionType, index: Int): FinanceRecord {
         val extra = JsonObject(filterKeys { it !in transactionKeys })

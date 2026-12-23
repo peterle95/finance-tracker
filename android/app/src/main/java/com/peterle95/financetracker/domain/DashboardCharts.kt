@@ -64,7 +64,7 @@ data class SpendingPaceChartModel(
     val days: List<Int>,
     val cumulativeSpending: List<Double>,
     val budgetPace: List<Double>,
-    val monthlyBudget: Double,
+    val monthlyBudget: Double?,
 )
 
 object DashboardCharts {
@@ -79,6 +79,7 @@ object DashboardCharts {
         showBudgetStatus: Boolean,
         sortByValue: Boolean,
         dateMode: ReportDateMode,
+        scope: ReportScope = ReportScope.All,
     ): PieChartModel {
         val settings = BudgetSettings.fromJson(budgetSettings)
         val months = if (rangeEndMonth.isNullOrBlank()) {
@@ -88,22 +89,22 @@ object DashboardCharts {
         }
         val totals = linkedMapOf<String, Double>()
 
-        if (type == TransactionType.Expense && includeFixedCosts) {
+        if (scope.includesRecurring && type == TransactionType.Expense && includeFixedCosts) {
             val totalFixed = months.sumOf { BudgetMath.activeFixedCosts(settings, it).sumOf { row -> row.amount } }
             if (totalFixed > 0.0) totals["Fixed Costs"] = totalFixed
         }
-        if (type == TransactionType.Income && includeBaseIncome) {
+        if (scope.includesRecurring && type == TransactionType.Income && includeBaseIncome) {
             val totalBase = months.sumOf { BudgetMath.activeMonthlyIncome(settings, it) }
             if (totalBase > 0.0) totals["Base Income"] = totalBase
         }
 
         val monthSet = months.toSet()
-        transactions
-            .filter { it.type == type && it.reportMonth(dateMode) in monthSet }
-            .forEach { row ->
-                val category = row.category.ifBlank { "Uncategorized" }
-                totals[category] = (totals[category] ?: 0.0) + row.amount
-            }
+        val qualify = transactions.any { it.scope == CategoryScope.Travel }
+        val matchingRows = transactions.filter { it.type == type && scope.includes(it.scope) && it.reportMonth(dateMode) in monthSet }
+        matchingRows.forEach { row ->
+            val category = row.categoryLabel(scope, qualify)
+            totals[category] = (totals[category] ?: 0.0) + row.amount
+        }
 
         val entries = totals.entries
             .map { ChartEntry(it.key, it.value) }
@@ -118,10 +119,21 @@ object DashboardCharts {
 
         val budgetInfo = if (
             showBudgetStatus &&
+            scope.includesRecurring &&
             rangeEndMonth.isNullOrBlank() &&
             type == TransactionType.Expense
         ) {
-            buildBudgetStatus(entries, settings, transactions, month, dateMode)
+            val budgetEntries = if (scope == ReportScope.All && qualify) {
+                matchingRows.filter { it.scope == CategoryScope.Home }
+                    .groupBy { it.category.ifBlank { "Uncategorized" } }
+                    .map { (category, rows) -> ChartEntry(category, rows.sumOf { it.amount }) } +
+                    entries.filter { it.label == "Fixed Costs" }
+            } else {
+                entries
+            }
+            buildBudgetStatus(
+                budgetEntries, settings, transactions.filter { it.scope == CategoryScope.Home }, month, dateMode,
+            ) { scope.categoryLabel(it, CategoryScope.Home, qualify) }
         } else {
             emptyList()
         }
@@ -141,6 +153,7 @@ object DashboardCharts {
         breakdownMode: BarBreakdownMode,
         displayMode: ChartDisplayMode,
         dateMode: ReportDateMode,
+        scope: ReportScope = ReportScope.All,
     ): HistoricalBarChartModel {
         val months = historicalMonths(numMonths, endMonth)
         val title = if (type == TransactionType.Expense) {
@@ -149,13 +162,16 @@ object DashboardCharts {
             "Historical Incomes for the Last ${months.size} Months"
         }
 
+        val scopedTransactions = transactions.filter { scope.includes(it.scope) }
+        val fixedCosts = includeFixedCosts && scope.includesRecurring
+        val baseIncome = includeBaseIncome && scope.includesRecurring
         val series = when (breakdownMode) {
             BarBreakdownMode.Total -> listOf(
                 ChartSeries(
                     "Monthly Totals",
                     months.map { month ->
-                        baseMonthlyValue(budgetSettings, month, type, includeFixedCosts, includeBaseIncome) +
-                            transactions
+                        baseMonthlyValue(budgetSettings, month, type, fixedCosts, baseIncome) +
+                            scopedTransactions
                                 .filter { it.type == type && it.reportMonth(dateMode) == month }
                                 .sumOf { it.amount }
                     },
@@ -163,19 +179,22 @@ object DashboardCharts {
             )
 
             BarBreakdownMode.Categories -> categorySeries(
-                transactions,
+                scopedTransactions,
                 budgetSettings,
                 categories,
                 months,
                 type,
-                includeFixedCosts,
-                includeBaseIncome,
+                fixedCosts,
+                baseIncome,
                 displayMode,
                 dateMode,
+                scope,
             )
 
-            BarBreakdownMode.Flexible -> flexibleSeries(transactions, months, displayMode, dateMode)
-            BarBreakdownMode.OverUnder -> overUnderSeries(transactions, budgetSettings, months, displayMode, dateMode)
+            BarBreakdownMode.Flexible -> flexibleSeries(scopedTransactions, months, displayMode, dateMode)
+            BarBreakdownMode.OverUnder -> overUnderSeries(
+                scopedTransactions, budgetSettings, months, displayMode, dateMode, scope.includesRecurring,
+            )
         }
 
         return HistoricalBarChartModel(
@@ -192,16 +211,25 @@ object DashboardCharts {
         endMonth: String,
         selectedCategories: Set<String>,
         dateMode: ReportDateMode,
+        scope: ReportScope = ReportScope.All,
+        selectedCategoryOwners: Set<CategoryOwner> = emptySet(),
+        qualifyCategories: Boolean = transactions.any { it.scope == CategoryScope.Travel },
     ): LineChartModel {
         val months = monthRange(startMonth, endMonth)
         val indexByMonth = months.withIndex().associate { it.value to it.index }
         val seriesByCategory = selectedCategories.associateWith { MutableList(months.size) { 0.0 } }
+            .toMutableMap()
 
         transactions
-            .filter { it.type == TransactionType.Expense }
+            .filter { it.type == TransactionType.Expense && scope.includes(it.scope) }
             .forEach { row ->
                 val monthIndex = indexByMonth[row.reportMonth(dateMode)] ?: return@forEach
-                val values = seriesByCategory[row.category] ?: return@forEach
+                val label = row.categoryLabel(scope, qualifyCategories)
+                val values = if (row.owner?.let(selectedCategoryOwners::contains) == true) {
+                    seriesByCategory.getOrPut(label) { MutableList(months.size) { 0.0 } }
+                } else {
+                    seriesByCategory[label] ?: return@forEach
+                }
                 values[monthIndex] += row.amount
             }
 
@@ -221,13 +249,14 @@ object DashboardCharts {
         monthsBack: Int,
         today: LocalDate,
         dateMode: ReportDateMode,
+        scope: ReportScope = ReportScope.All,
     ): DayOfWeekChartModel {
         val cutoff = today.minusMonths(monthsBack.coerceAtLeast(1).toLong())
         val totals = MutableList(7) { 0.0 }
         val uniqueDates = List(7) { mutableSetOf<String>() }
 
         transactions
-            .filter { it.type == TransactionType.Expense }
+            .filter { it.type == TransactionType.Expense && scope.includes(it.scope) }
             .forEach { row ->
                 val dateText = row.reportDate(dateMode)
                 val date = dateText.parseIsoDateOrNull() ?: return@forEach
@@ -256,18 +285,21 @@ object DashboardCharts {
         month: String,
         today: LocalDate,
         dateMode: ReportDateMode,
+        scope: ReportScope = ReportScope.All,
     ): SpendingPaceChartModel {
         val settings = BudgetSettings.fromJson(budgetSettings)
         val yearMonth = YearMonth.parse(month)
         val daysInMonth = yearMonth.lengthOfMonth()
         val dailySavingsGoal = settings.dailySavingsGoal
-        val monthlyBudget = BudgetMath.activeMonthlyIncome(settings, month) -
-            BudgetMath.activeFixedCosts(settings, month).sumOf { it.amount } -
-            (dailySavingsGoal * daysInMonth)
+        val monthlyBudget = if (scope.includesRecurring) {
+            BudgetMath.activeMonthlyIncome(settings, month) -
+                BudgetMath.activeFixedCosts(settings, month).sumOf { it.amount } -
+                (dailySavingsGoal * daysInMonth)
+        } else null
         val dailySpend = mutableMapOf<Int, Double>()
 
         transactions
-            .filter { it.type == TransactionType.Expense && it.reportMonth(dateMode) == month }
+            .filter { it.type == TransactionType.Expense && scope.includes(it.scope) && it.reportMonth(dateMode) == month }
             .forEach { row ->
                 val day = row.reportDate(dateMode).parseIsoDateOrNull()?.dayOfMonth ?: return@forEach
                 dailySpend[day] = (dailySpend[day] ?: 0.0) + row.amount
@@ -283,7 +315,7 @@ object DashboardCharts {
             running += dailySpend[day] ?: 0.0
             days += day
             cumulative += running
-            pace += monthlyBudget * (day.toDouble() / daysInMonth.toDouble())
+            if (monthlyBudget != null) pace += monthlyBudget * (day.toDouble() / daysInMonth.toDouble())
         }
 
         return SpendingPaceChartModel(
@@ -320,8 +352,15 @@ object DashboardCharts {
         includeBaseIncome: Boolean,
         displayMode: ChartDisplayMode,
         dateMode: ReportDateMode,
+        scope: ReportScope,
     ): List<ChartSeries> {
-        val categoryNames = categories.forType(type)
+        val qualify = transactions.any { it.scope == CategoryScope.Travel }
+        val categoryNames = if (categories.options.isEmpty() && scope.includes(CategoryScope.Home)) {
+            categories.forType(type)
+        } else {
+            categories.options.filter { it.owner.type == type && scope.includes(it.owner.scope) }
+                .map { scope.categoryLabel(it.name, it.owner.scope, qualify) }
+        }
         val valuesByCategory = categoryNames.associateWith { MutableList(months.size) { 0.0 } }.toMutableMap()
         val monthIndex = months.withIndex().associate { it.value to it.index }
 
@@ -329,7 +368,7 @@ object DashboardCharts {
             .filter { it.type == type }
             .forEach { row ->
                 val index = monthIndex[row.reportMonth(dateMode)] ?: return@forEach
-                valuesByCategory.getOrPut(row.category.ifBlank { "Uncategorized" }) { MutableList(months.size) { 0.0 } }[index] += row.amount
+                valuesByCategory.getOrPut(row.categoryLabel(scope, qualify)) { MutableList(months.size) { 0.0 } }[index] += row.amount
             }
 
         if (type == TransactionType.Expense && includeFixedCosts) {
@@ -390,13 +429,14 @@ object DashboardCharts {
         months: List<String>,
         displayMode: ChartDisplayMode,
         dateMode: ReportDateMode,
+        includeRecurring: Boolean,
     ): List<ChartSeries> {
         val totalIncome = months.map { month ->
-            activeMonthlyIncome(budgetSettings, month) +
+            (if (includeRecurring) activeMonthlyIncome(budgetSettings, month) else 0.0) +
                 transactions.filter { it.type == TransactionType.Income && it.reportMonth(dateMode) == month }.sumOf { it.amount }
         }
         val totalExpenses = months.map { month ->
-            activeFixedCosts(budgetSettings, month).sumOf { it.amount } +
+            (if (includeRecurring) activeFixedCosts(budgetSettings, month).sumOf { it.amount } else 0.0) +
                 transactions.filter { it.type == TransactionType.Expense && it.reportMonth(dateMode) == month }.sumOf { it.amount }
         }
         return if (displayMode == ChartDisplayMode.Percentage) {
@@ -415,6 +455,7 @@ object DashboardCharts {
         transactions: List<FinanceTransaction>,
         month: String,
         dateMode: ReportDateMode,
+        labelFor: (String) -> String,
     ): List<String> {
         val expenseBudgets = settings.categoryBudgets.expense
         val nav = BudgetMath.computeNetAvailableForSpending(settings, transactions, month, dateMode)
@@ -426,7 +467,7 @@ object DashboardCharts {
             val budgetAmount = (percentLimit / 100.0) * nav
             val usedPercent = if (budgetAmount > 0.0) (entry.value / budgetAmount) * 100.0 else 0.0
             val remaining = maxOf(budgetAmount - entry.value, 0.0)
-            "${entry.label}: ${usedPercent.toInt()}% of budget, left ${"%.2f".format(remaining)}"
+            "${labelFor(entry.label)}: ${usedPercent.toInt()}% of budget, left ${"%.2f".format(remaining)}"
         }
     }
 
@@ -458,6 +499,9 @@ object DashboardCharts {
 
     private fun FinanceTransaction.reportDate(mode: ReportDateMode): String =
         if (mode == ReportDateMode.BNPL) behaviorDate?.takeIf { it.isNotBlank() } ?: date else date
+
+    private fun FinanceTransaction.categoryLabel(scope: ReportScope, qualify: Boolean): String =
+        scope.categoryLabel(category.ifBlank { "Uncategorized" }, this.scope, qualify)
 
     private fun FinanceTransaction.reportMonth(mode: ReportDateMode): String =
         reportDate(mode).take(7)
