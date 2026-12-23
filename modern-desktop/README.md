@@ -12,6 +12,11 @@ npm run dev
 
 On first launch choose/create the directory containing `categories.json`, the static owner files, and all registered transaction files. The path is remembered in the Electron user-data directory. Development and automation can set `FINANCE_DATA_DIR`; `FINANCE_DATA_FILE` is legacy parent-directory compatibility only.
 
+To try the app without touching your real data or saved directory choice, set
+`FINANCE_DATA_DIR` to an existing disposable sample directory and
+`FINANCE_TRACKER_USER_DATA` to a separate fresh profile directory before running
+`npm run dev`. The end-to-end tests set both to temporary paths automatically.
+
 ## Features
 
 - Dashboard, transaction entry/editing, BNPL booking, filtering, and sorting.
@@ -39,8 +44,11 @@ npm run test:e2e
 npm run package:win
 ```
 
-The NSIS installer is written to `modern-desktop/release/`.
+On Windows, `npm run build` bundles the app, creates a runnable app directory
+under `release/`, and prints the absolute path to its `.exe`. Keep the `.exe`
+with the rest of that directory; it is not an installer. On other platforms,
+`npm run build` only bundles. `npm run build:bundle` and `npm run test:e2e` do
+not package the app on any platform.
 
-On Windows, run `npm run package:win`, launch the generated installer, and keep
-the desktop shortcut option enabled. The installer creates a desktop shortcut
-that launches Finance Tracker Modern with the default Electron icon.
+Use `npm run package:win` for the NSIS installer under `release/`. Launch the
+installer and keep the desktop shortcut option enabled if you want a shortcut.
