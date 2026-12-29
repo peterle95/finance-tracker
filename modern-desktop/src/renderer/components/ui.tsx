@@ -3,14 +3,15 @@ import { LoaderCircle } from "lucide-react";
 import { REPORTING_SCOPES, SCOPE_LABELS } from "../../shared/travel-mode";
 import type { ReportingScope } from "../../shared/types";
 
-export function ScopeSelect<T extends ReportingScope = ReportingScope>({ label, scopes, value, disabled, onChange }: {
-  label: string;
+export function ScopeSelect<T extends ReportingScope = ReportingScope>({ label, ariaLabel, scopes, value, disabled, onChange }: {
+  label?: string;
+  ariaLabel?: string;
   scopes?: readonly T[];
   value: T;
   disabled?: boolean;
   onChange(scope: T): void;
 }) {
-  return <label className="control-label"><span>{label}</span><select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as T)}>
+  return <label className="control-label">{label ? <span>{label}</span> : null}<select aria-label={ariaLabel} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as T)}>
     {(scopes ?? REPORTING_SCOPES).map((scope) => <option key={scope} value={scope}>{SCOPE_LABELS[scope]}</option>)}
   </select></label>;
 }

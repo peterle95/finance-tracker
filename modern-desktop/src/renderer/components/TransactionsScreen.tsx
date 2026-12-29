@@ -127,7 +127,7 @@ export function TransactionsScreen({
             <option value="Expense">Expenses</option>
             <option value="Income">Income</option>
           </select>
-          <ScopeSelect label="Transaction scope filter" value={scope} onChange={(value) => { setScope(value); setCategory(""); }} />
+          <ScopeSelect ariaLabel="Transaction scope filter" value={scope} onChange={(value) => { setScope(value); setCategory(""); }} />
           <select aria-label="Filter by category" value={categoryFilter} onChange={(event) => setCategory(event.target.value)}>
             <option value="">All categories</option>
             {categories.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
