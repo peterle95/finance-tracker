@@ -6,7 +6,6 @@ aliases:
 tags:
   - project
   - finance
-  - python
   - electron
   - react
   - android
@@ -19,7 +18,6 @@ status: active-development
 
 Finance Tracker is a personal finance application for recording transactions, planning budgets, tracking savings and assets, and reviewing financial trends. It is implemented as a multi-client monorepo:
 
-- A Python desktop client built with Tkinter.
 - A modern Windows-oriented desktop client built with Electron, React, TypeScript, Vite, Tailwind, and Recharts.
 - An Android client built with Kotlin, Jetpack Compose, Material 3, and Android's Storage Access Framework.
 
@@ -43,17 +41,6 @@ The project is designed for a user who wants to:
 - Use one data set from desktop and Android without a hosted backend.
 
 ## Technology Stack
-
-### Python desktop
-
-- Python 3.
-- Tkinter and `ttk` for the GUI.
-- Matplotlib for charts.
-- NumPy, used by the charting stack and installed as a project dependency.
-- `python-dateutil` for month and date calculations.
-- Standard-library JSON, filesystem, UUID, CSV, and HTTP modules for persistence and integrations.
-
-The entry point is `run.py`. It calls `finance_tracker.app.main()`, which creates the Tk root window, constructs `AppState`, creates `MainView`, and starts Tkinter's event loop.
 
 ### Modern desktop
 
@@ -90,14 +77,6 @@ The Android application ID is `com.peterle95.financetracker` and the current ver
 ## Repository Layout
 
 ```text
-run.py                              Python desktop entry point
-finance_tracker/                    Python application package
-  app.py                            Tkinter startup
-  state.py                          Shared state and split persistence
-  services/                         Budget, report, goal, asset, AI, and reconciliation logic
-  ui/                               Main window, styling, charts, shortcuts, and tabs
-tests/                              Python persistence tests
-
 modern-desktop/
   src/main/                         Electron main process and filesystem access
   src/preload/                      Context-isolated renderer bridge
@@ -130,13 +109,11 @@ docs/                               Project, domain, research, and agent documen
 
 ```mermaid
 flowchart LR
-    P[Python Tkinter client]
     E[Electron React client]
     A[Android Compose client]
     D[Shared split JSON directory]
     S[Syncthing]
 
-    P --> D
     E --> D
     A --> D
     D <--> S
@@ -144,39 +121,6 @@ flowchart LR
 ```
 
 Each client loads a logical finance document into memory, lets the user edit it through its UI, and writes only the relevant JSON files back to the selected directory. The clients do not call one another.
-
-### Python architecture
-
-```text
-run.py
-  -> finance_tracker.app.main()
-  -> AppState
-      -> split-directory load or legacy migration
-      -> in-memory expenses, incomes, categories, and settings
-  -> MainView
-      -> Tkinter tabs
-      -> domain/service calculations
-      -> AppState.save()
-          -> desired split files
-          -> changed-file detection
-          -> same-directory atomic replacement
-```
-
-`AppState` is the central application state and persistence boundary. It handles:
-
-- Data-directory selection from environment variables.
-- Initial creation of default data.
-- Migration from the legacy monolithic `finance_data.json` format.
-- Reading and writing the split files.
-- Category creation, rename, deletion, and transaction movement.
-- UUID assignment for transactions without IDs.
-- Unknown-field preservation.
-- Detection of orphan transaction files and synchronization conflict files.
-- Same-directory temporary writes followed by flush, `fsync`, and replacement.
-
-The Tkinter main window uses tabs for the user-facing features and a `ShortcutManager` for keyboard navigation and actions. The default window is 1250 by 750 pixels with a 1250 by 750 minimum size. It supports dark and light themes.
-
-Python tabs are Add Transaction, View Transactions, Charts/Reports, Settings, Budget Report, Budgets Limits, Savings Goals, Net Worth, Projection, AI Insights, and Reconciliation. Useful shortcuts include `Ctrl+A` for Add Transaction, `Ctrl+V` for View Transactions, `Ctrl+R` for Reports, `Ctrl+B` for Budget Report, `Ctrl+L` for Budget Limits, `Ctrl+G` for Savings Goals, `Ctrl+P` for Projection, `Ctrl+S` to save the active form or settings, `Ctrl+N` for a new transaction, `Ctrl+E` to edit, `Ctrl+D` or `Delete` to delete, `F5` to refresh, `Ctrl+F` to focus filtering, and `Ctrl+H` or `F1` for help.
 
 ### Modern desktop architecture
 
@@ -430,7 +374,7 @@ Reports can use expenses or income and can cover one month or a range. Supported
 
 Reports can optionally include recurring fixed costs or base income. The modern desktop client and Android shared defaults support selecting transaction date or behavior date as the report basis.
 
-The Python client renders charts with Matplotlib. The modern desktop client renders charts with Recharts. The Android client currently focuses on dashboard and financial summaries rather than exposing the full desktop report navigation.
+The modern desktop client renders charts with Recharts. The Android client currently focuses on dashboard and financial summaries rather than exposing the full desktop report navigation.
 
 ### Net worth and assets
 
@@ -443,7 +387,7 @@ The net-worth feature provides:
 - Changes over one, three, six, and twelve months when history exists.
 - Snapshot history reports and charts.
 
-The Python client also includes asset breakdown and historical chart generation. The modern desktop client provides a dedicated Net Worth screen. Android provides a Net Worth screen and snapshot operations.
+The modern desktop client provides a dedicated Net Worth screen. Android provides a Net Worth screen and snapshot operations.
 
 ### Projections
 
@@ -464,7 +408,7 @@ The projection is an estimate, not a forecast backed by bank data or investment-
 
 ### Bank CSV reconciliation
 
-The Python and modern desktop clients can import bank CSV exports, with particular support for German bank formats such as Sparkasse, DKB, and N26 exports.
+The modern desktop client can import bank CSV exports, with particular support for German bank formats such as Sparkasse, DKB, and N26 exports.
 
 The parser:
 
@@ -484,76 +428,30 @@ Matching compares imported rows with manually recorded transactions using:
 
 Category suggestions first use similar historical descriptions, then keyword rules, and finally the last available category, normally `Other`. Reconciliation is a review aid; importing a CSV does not automatically create every missing transaction.
 
-### Optional AI insights
-
-The Python client contains an optional AI Insights feature. It aggregates a selected month range into category totals, fixed costs, base income, flexible income, flexible expenses, totals, and transaction counts. It can generate a financial-coach prompt or a chat prompt and send it through a configurable HTTP API.
-
-Supported request styles in the Python service are:
-
-- Google Generative Language-style requests.
-- OpenAI-compatible chat-completion-style requests.
-
-Configuration contains a provider, API base URL, API key, and model. The modern desktop README explicitly lists AI Insights as deferred, so this capability should be treated as Python-client-specific rather than a cross-client feature.
-
 ## Client Feature Matrix
 
-| Capability | Python desktop | Modern desktop | Android |
-|---|---:|---:|---:|
-| Add, edit, delete transactions | Yes | Yes | Yes |
-| BNPL booking date | Yes | Yes | Yes for expenses |
-| Category management | Yes | Yes | Yes |
-| Transaction filtering and sorting | Yes | Yes | Yes |
-| Recurring income and fixed costs | Yes | Yes | Yes |
-| Daily budget and carryover | Yes | Yes | Yes |
-| Category limits | Yes | Yes | Shared data support; no dedicated screen |
-| Savings goals | Yes | Yes | Yes |
-| Loans / money lent | Yes | Yes | Yes |
-| Net worth and snapshots | Yes | Yes | Yes |
-| Target projection | Yes | Yes | Yes |
-| Net-worth trend projection | Yes | Yes | Domain support exists |
-| Pie, history, line, pace, weekday reports | Yes | Yes | Not exposed as desktop-style report navigation |
-| Bank CSV reconciliation | Yes | Yes | No dedicated screen |
-| Text report export | Yes | Yes | Not a primary exposed workflow |
-| AI insights | Yes, optional | Deferred | Not exposed |
-| Syncthing shared directory | Environment path | Directory picker or environment path | SAF directory picker |
+| Capability | Modern desktop | Android |
+|---|---:|---:|
+| Add, edit, delete transactions | Yes | Yes |
+| BNPL booking date | Yes | Yes for expenses |
+| Category management | Yes | Yes |
+| Transaction filtering and sorting | Yes | Yes |
+| Recurring income and fixed costs | Yes | Yes |
+| Daily budget and carryover | Yes | Yes |
+| Category limits | Yes | Shared data support; no dedicated screen |
+| Savings goals | Yes | Yes |
+| Loans / money lent | Yes | Yes |
+| Net worth and snapshots | Yes | Yes |
+| Target projection | Yes | Yes |
+| Net-worth trend projection | Yes | Domain support exists |
+| Pie, history, line, pace, weekday reports | Yes | Not exposed as desktop-style report navigation |
+| Bank CSV reconciliation | Yes | No dedicated screen |
+| Text report export | Yes | Not a primary exposed workflow |
+| Syncthing shared directory | Directory picker or environment path | SAF directory picker |
 
-The clients are intentionally not identical UIs. The shared contract is the compatibility target; feature screens and some calculations are implemented separately in Python, TypeScript, and Kotlin.
+The clients are intentionally not identical UIs. The shared contract is the compatibility target; feature screens and some calculations are implemented separately in TypeScript and Kotlin.
 
 ## Installation and Running
-
-### Python desktop
-
-Create a virtual environment and install dependencies:
-
-```bash
-python -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-python run.py
-```
-
-On Windows PowerShell:
-
-```powershell
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-python run.py
-```
-
-By default, Python uses the repository's `shared/` directory. For a Syncthing directory, set `FINANCE_DATA_DIR` before starting:
-
-```powershell
-$env:FINANCE_DATA_DIR = "C:\Users\Peter\Syncthing\FinanceTrackerData"
-python run.py
-```
-
-```bash
-export FINANCE_DATA_DIR="$HOME/Syncthing/FinanceTrackerData"
-python run.py
-```
-
-`FINANCE_DATA_FILE` exists only for locating a legacy monolithic file during migration. New installations should use `FINANCE_DATA_DIR`.
 
 ### Modern desktop
 
@@ -595,10 +493,9 @@ Recommended setup:
 1. Create a Syncthing folder such as `FinanceTrackerData`.
 2. Enable Syncthing file versioning for that folder.
 3. Place the complete split file set directly in the folder.
-4. Point Python to the folder with `FINANCE_DATA_DIR`.
-5. Select that same directory in the modern desktop client.
-6. Select that same directory through Android's directory picker.
-7. Let Syncthing finish before editing from another client.
+4. Select that same directory in the modern desktop client.
+5. Select that same directory through Android's directory picker.
+6. Let Syncthing finish before editing from another client.
 
 Do not synchronize only `finance_data.json`. It is a legacy migration input and not the live data set after migration. If the selected directory contains a legacy file but no `categories.json`, a client performs one-time migration and leaves the legacy file untouched as a recovery copy.
 
@@ -671,7 +568,7 @@ The daily target is dynamic. Overspending on an earlier day reduces the amount a
 ### Reconcile a bank statement
 
 1. Export a bank statement as CSV.
-2. Open Reconciliation in Python or modern desktop.
+2. Open Reconciliation in modern desktop.
 3. Import the CSV.
 4. Review encoding, separator, skipped-row, and column-mapping information.
 5. Inspect matched, possible, and missing rows.
@@ -703,7 +600,7 @@ The legacy file is not modified or deleted. If verification fails, the client wi
 ### Warnings and invalid files
 
 - A missing registered transaction file is recreated as an empty array.
-- A missing static owner file can stop modern desktop and Android loading; Python currently supplies defaults and rewrites it.
+- A missing static owner file can stop modern desktop and Android loading.
 - An orphan transaction file is retained, ignored, and reported.
 - A Syncthing conflict copy is retained, ignored, and reported.
 - Invalid JSON or an incorrect root type blocks the affected file from loading.
@@ -722,19 +619,11 @@ There is no:
 - Compare-and-swap protocol.
 - Automatic conflict merge.
 
-Python writes a temporary file in the same directory, flushes and syncs it, and replaces one target file. Modern desktop writes a temporary file and renames it over one target file, with a save queue inside that process. Android writes through the Storage Access Framework and rereads the document to verify the result, but Android document providers do not provide the same atomic rename behavior.
+Modern desktop writes a temporary file and renames it over one target file, with a save queue inside that process. Android writes through the Storage Access Framework and rereads the document to verify the result, but Android document providers do not provide the same atomic rename behavior.
 
 Category changes, transaction moves, migrations, loan updates, and loan-to-net-worth updates can touch multiple files. An interruption between those writes can leave a partial operation. Avoid editing the same data from two clients at the same time, wait for Syncthing to settle before switching devices, and keep versioning enabled.
 
 ## Development Commands
-
-### Python
-
-```bash
-pip install -r requirements.txt
-python run.py
-python -m unittest tests.test_persistence
-```
 
 ### Modern desktop
 
@@ -776,22 +665,6 @@ The Android tests cover migration, JSON codec behavior, budget math, transaction
 
 ## Test Coverage
 
-### Python tests
-
-`tests/test_persistence.py` covers:
-
-- Legacy migration without modifying the source file.
-- Default initialization.
-- Category creation, rename, and deletion protection.
-- Missing registry safety.
-- Per-file writes.
-- Preservation of external edits.
-- Environment-variable precedence.
-- Transaction moves.
-- Orphan and conflict warnings.
-- Unknown-field preservation.
-- Missing transaction-ID behavior.
-
 ### Modern desktop tests
 
 The modern client includes:
@@ -821,22 +694,11 @@ Android tests cover the corresponding persistence and domain behavior in Kotlin,
 - Android currently has no dedicated bank reconciliation screen.
 - Modern desktop lists AI Insights as deferred.
 - Projection results are mathematical scenarios, not guaranteed financial predictions.
-- The current Python client defaults to the repository `shared/` directory when no environment path is configured, so avoid entering personal data there unintentionally.
 
 ## Key Source Files
 
 | File | Responsibility |
 |---|---|
-| `run.py` | Python entry point |
-| `finance_tracker/state.py` | Python state, migration, categories, persistence |
-| `finance_tracker/ui/main_view.py` | Python tab layout and shortcuts |
-| `finance_tracker/services/budget_calculator.py` | Budget and daily spending calculations |
-| `finance_tracker/services/report_builder.py` | Python report data |
-| `finance_tracker/services/projection_service.py` | Python projections |
-| `finance_tracker/services/goals_service.py` | Savings-goal calculations |
-| `finance_tracker/services/asset_tracking_service.py` | Net-worth and snapshot calculations |
-| `finance_tracker/services/reconciliation_service.py` | German bank CSV parsing and matching |
-| `finance_tracker/services/ai_insights_service.py` | Optional HTTP AI insights |
 | `modern-desktop/src/main/data-store.ts` | Electron split-directory persistence |
 | `modern-desktop/src/main/index.ts` | Electron main process and IPC |
 | `modern-desktop/src/preload/index.ts` | Typed renderer bridge |
@@ -851,4 +713,4 @@ Android tests cover the corresponding persistence and domain behavior in Kotlin,
 
 ## Short Operational Summary
 
-Finance Tracker is a local-first personal finance system. Run one of the clients, connect it to a complete shared data directory, record transactions and recurring financial data, review budgets and reports, and let Syncthing replicate the directory to other devices. Use the desktop clients for the broadest reporting and reconciliation workflows, and use Android for mobile transaction entry, budget review, net worth, goals, projections, and synchronized directory access.
+Finance Tracker is a local-first personal finance system. Run one of the clients, connect it to a complete shared data directory, record transactions and recurring financial data, review budgets and reports, and let Syncthing replicate the directory to other devices. Use the modern desktop client for the broadest reporting and reconciliation workflows, and use Android for mobile transaction entry, budget review, net worth, goals, projections, and synchronized directory access.

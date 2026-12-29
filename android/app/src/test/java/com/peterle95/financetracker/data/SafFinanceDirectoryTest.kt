@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import com.peterle95.financetracker.domain.CategoryOwner
+import com.peterle95.financetracker.domain.CategoryScope
 import com.peterle95.financetracker.domain.TransactionType
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CoroutineStart
@@ -38,21 +40,15 @@ class SafFinanceDirectoryTest {
     @get:Rule val temporaryFolder = TemporaryFolder()
     private lateinit var provider: TestDocumentsProvider
     private lateinit var directory: SafFinanceDirectory
+    private val treeUri = DocumentsContract.buildTreeDocumentUri("finance.test", "root")
+    private val food = CategoryOwner(TransactionType.Expense, "food", CategoryScope.Home)
 
     @Before
     fun setUp() {
-        provider = TestDocumentsProvider(temporaryFolder.root)
-        provider.attachInfo(RuntimeEnvironment.getApplication(), ProviderInfo().apply {
-            authority = "finance.test"
-            exported = true
-            grantUriPermissions = true
-            readPermission = "android.permission.MANAGE_DOCUMENTS"
-            writePermission = "android.permission.MANAGE_DOCUMENTS"
-        })
-        ShadowContentResolver.registerProviderInternal("finance.test", provider)
+        provider = registerProvider("finance.test", temporaryFolder.root)
         directory = SafFinanceDirectory(
             RuntimeEnvironment.getApplication().contentResolver,
-            DocumentsContract.buildTreeDocumentUri("finance.test", "root"),
+            treeUri,
         )
         provider.replace("categories.json", "{}")
         provider.replace("budget.json", "{}")
@@ -144,7 +140,8 @@ class SafFinanceDirectoryTest {
         provider.beforeQuery = null
         provider.replace("budget.json", "[]")
         assertTrue(runCatching { repository.reloadConnectedFile() }.isFailure)
-        repository.addTransaction(TransactionType.Expense, "2026-10-04", 7.0, "Food", "Saved")
+        val owner = requireNotNull(lastGood.single().owner)
+        repository.addTransaction(owner.type, "2026-10-04", 7.0, owner, "Saved", treeUri.toString(), "saved")
         assertEquals("budget.json is missing or is not a JSON object.", repository.syncStatus.first().lastError)
         provider.replace("budget.json", "{}")
         repository.reloadConnectedFile()
@@ -159,23 +156,67 @@ class SafFinanceDirectoryTest {
         assertTrue(runCatching { repository.reloadConnectedFile() }.isFailure)
         provider.replace("budget.json", "{}")
 
-        repository.addTransaction(TransactionType.Expense, "2026-10-04", 7.0, "Food", "Saved")
+        repository.addTransaction(food.type, "2026-10-04", 7.0, food, "Saved", treeUri.toString(), "saved")
 
         assertEquals(2, repository.transactions.first().size)
         assertNull(repository.syncStatus.first().lastError)
         assertNotNull(repository.syncStatus.first().lastLoadedAt)
     }
 
+    @Test
+    fun pinnedTransactionCannotWriteToNewSyncedDirectoryWithSameCategoryKey() = runBlocking {
+        val repository = repositoryWithFiles()
+        repository.reloadConnectedFile()
+        val original = repository.recordingCatalog.first()
+        val owner = original.categories.forEntry(TransactionType.Expense, CategoryScope.Home).single().owner
+        val originalUri = requireNotNull(original.directoryUri)
+
+        val otherProvider = registerProvider("finance.other", temporaryFolder.newFolder())
+        seedFinanceFiles(otherProvider)
+        val otherUri = DocumentsContract.buildTreeDocumentUri("finance.other", "root").toString()
+        SettingsDataStore(RuntimeEnvironment.getApplication()).setSyncedTreeUri(otherUri)
+        repository.reloadConnectedFile()
+        assertEquals(otherUri, repository.recordingCatalog.first().directoryUri)
+        assertEquals(owner, repository.transactions.first().single().owner)
+        val queries = otherProvider.queries
+
+        val failure = runCatching {
+            repository.addTransaction(owner.type, "2026-10-04", 7.0, owner, "Old draft", originalUri, "draft")
+        }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("belongs to another synced directory"))
+        assertEquals(queries, otherProvider.queries)
+        assertEquals(listOf("one"), repository.transactions.first().map { it.exportId })
+
+        repository.addTransaction(owner.type, "2026-10-04", 7.0, owner, "New draft", otherUri, "fresh")
+        assertEquals(listOf("one", "fresh"), repository.transactions.first().map { it.exportId })
+    }
+
     private suspend fun repositoryWithFiles(): FinanceRepository {
+        seedFinanceFiles(provider)
+        val context = RuntimeEnvironment.getApplication()
+        SettingsDataStore(context).setSyncedTreeUri(treeUri.toString())
+        return FinanceRepository(context)
+    }
+
+    private fun seedFinanceFiles(provider: TestDocumentsProvider) {
         provider.replace("categories.json", """{"Expense":[{"name":"Food","file_key":"food"}],"Income":[]}""")
+        provider.replace("budget.json", "{}")
         provider.replace("net_worth.json", "{}")
         provider.replace("preferences.json", "{}")
         provider.replace("loans.json", "[]")
         provider.replace("savings_goals.json", "[]")
         provider.replace("transactions_expense_food.json", """[{"id":"one","date":"2026-10-04","amount":5,"category":"Food"}]""")
-        val context = RuntimeEnvironment.getApplication()
-        SettingsDataStore(context).setSyncedTreeUri(DocumentsContract.buildTreeDocumentUri("finance.test", "root").toString())
-        return FinanceRepository(context)
+    }
+
+    private fun registerProvider(authority: String, root: File) = TestDocumentsProvider(root).also { provider ->
+        provider.attachInfo(RuntimeEnvironment.getApplication(), ProviderInfo().apply {
+            this.authority = authority
+            exported = true
+            grantUriPermissions = true
+            readPermission = "android.permission.MANAGE_DOCUMENTS"
+            writePermission = "android.permission.MANAGE_DOCUMENTS"
+        })
+        ShadowContentResolver.registerProviderInternal(authority, provider)
     }
 
     class TestDocumentsProvider(private val root: File) : ContentProvider() {

@@ -10,6 +10,7 @@ import type {
   SavingsGoal,
   TransactionType
 } from "./types";
+import { inScope } from "./travel-mode";
 
 export type TransactionDateBasis = "transaction" | "behavior";
 export type HistoricalBreakdownMode = "categories" | "flexible" | "over-under";
@@ -191,7 +192,7 @@ export function defaultDocument(): FinanceDocument {
   };
 }
 
-export function normalizeDocument(raw: unknown): FinanceDocument {
+export function normalizeDocument(raw: unknown, fromRegistry = false): FinanceDocument {
   const root = isRecord(raw) ? raw : {};
   const settings = isRecord(root.budget_settings) ? root.budget_settings : {};
   const sourceCategories = isRecord(root.categories) ? root.categories : {};
@@ -231,8 +232,8 @@ export function normalizeDocument(raw: unknown): FinanceDocument {
       asset_snapshots: Array.isArray(settings.asset_snapshots) ? settings.asset_snapshots : []
     },
     categories: {
-      Expense: categoryList(sourceCategories.Expense, DEFAULT_EXPENSE_CATEGORIES),
-      Income: categoryList(sourceCategories.Income, DEFAULT_INCOME_CATEGORIES)
+      Expense: categoryList(sourceCategories.Expense, fromRegistry ? [] : DEFAULT_EXPENSE_CATEGORIES),
+      Income: categoryList(sourceCategories.Income, fromRegistry ? [] : DEFAULT_INCOME_CATEGORIES)
     }
   };
 }
@@ -508,7 +509,7 @@ export function autoAssignCategoryBudgets(
 
   const spendByCategory = Object.fromEntries(categories.map((category) => [category, 0])) as Record<string, number>;
   monthTransactions(document, "Expense", month).forEach((transaction) => {
-    if (transaction.category in spendByCategory) {
+    if (inScope(transaction, "home") && Object.hasOwn(spendByCategory, transaction.category)) {
       spendByCategory[transaction.category] += asNumber(transaction.amount);
     }
   });

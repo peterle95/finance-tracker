@@ -1,7 +1,12 @@
 package com.peterle95.financetracker.data
 
 import com.peterle95.financetracker.domain.CategoryDefaults
+import com.peterle95.financetracker.domain.CategoryOption
+import com.peterle95.financetracker.domain.CategoryOwner
+import com.peterle95.financetracker.domain.CategoryScope
+import com.peterle95.financetracker.domain.CategoryState
 import com.peterle95.financetracker.domain.TransactionType
+import com.peterle95.financetracker.domain.TravelMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,14 +62,16 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
         behaviorDate: String?,
         transactionId: String = UUID.randomUUID().toString(),
         allowUnregisteredCategory: Boolean = false,
+        owner: CategoryOwner? = null,
+        isRetry: Boolean = false,
     ) {
         require(transactionId.isNotBlank()) { "Transaction id is required." }
         prepareMutation()
         val changes = mutableMapOf<String, JsonElement>(CATEGORIES_FILE to readObject(CATEGORIES_FILE))
-        val target = categoryRecord(changes, type, category, allowUnregisteredCategory)
+        val target = categoryRecord(changes, type, category, allowUnregisteredCategory && !isRetry, owner)
         val filename = transactionFilename(type, target.fileKey)
-        val rows = readArray(filename).toMutableList()
-        rows += buildJsonObject {
+        val rows = readArray(filename)
+        val row = buildJsonObject {
             put("id", transactionId)
             put("date", date)
             put("amount", amount)
@@ -72,16 +79,32 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
             put("description", description)
             behaviorDate?.takeIf { it.isNotBlank() }?.let { put("behavior_date", it) }
         }
-        changes[filename] = JsonArray(rows)
-        writeVerified(filename, changes.getValue(filename))
+        val existing = rows.filter { it.idOrNull() == transactionId }
+        require(existing.isEmpty() || existing.singleOrNull() == row) {
+            "This save ID already has different or duplicate data. Check Transactions before discarding this draft."
+        }
+        if (isRetry) {
+            val categories = changes.getValue(CATEGORIES_FILE).jsonObject
+            for (recordType in TransactionType.entries) {
+                for (record in categoryRecords(categories, recordType)) {
+                    val otherFile = transactionFilename(recordType, record.fileKey)
+                    if (otherFile == filename) continue
+                    require(readRawArray(otherFile).none { it.idOrNull() == transactionId }) {
+                        "This transaction is already recorded in another category. Check Transactions before discarding this draft."
+                    }
+                }
+            }
+        }
+        changes[filename] = if (existing.isEmpty()) JsonArray(rows + row) else rows
+        if (existing.isEmpty()) writeVerified(filename, changes.getValue(filename))
         publishLatest(changes)
     }
 
-    suspend fun deleteTransaction(exportId: String) {
+    suspend fun deleteTransaction(exportId: String, sourceOwner: CategoryOwner? = null) {
         require(exportId.isNotBlank()) { "This transaction has no JSON id and cannot be deleted from Android." }
         prepareMutation()
         val changes = mutableMapOf<String, JsonElement>(CATEGORIES_FILE to readObject(CATEGORIES_FILE))
-        val location = findTransaction(exportId, changes)
+        val location = findTransaction(exportId, changes, sourceOwner)
         val updated = JsonArray(location.rows.filterNot { it.idOrNull() == exportId })
         writeVerified(location.filename, updated)
         changes[location.filename] = updated
@@ -107,12 +130,15 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
         category: String,
         description: String,
         behaviorDate: String?,
+        owner: CategoryOwner? = null,
+        sourceOwner: CategoryOwner? = null,
     ) {
         require(exportId.isNotBlank()) { "This transaction has no JSON id and cannot be modified from Android." }
         prepareMutation()
         val changes = mutableMapOf<String, JsonElement>(CATEGORIES_FILE to readObject(CATEGORIES_FILE))
-        val source = findTransaction(exportId, changes)
-        val targetCategory = categoryRecord(changes, type, category)
+        val source = findTransaction(exportId, changes, sourceOwner)
+        val targetCategory = categoryRecord(changes, type, category, owner = owner)
+        require(source.owner.scope == targetCategory.scope) { "Android cannot move a transaction to another scope." }
         val targetFilename = transactionFilename(type, targetCategory.fileKey)
         val old = source.rows.first { it.idOrNull() == exportId }.jsonObject
         val replacement = buildJsonObject {
@@ -139,7 +165,7 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
         publishLatest(changes)
     }
 
-    suspend fun setCategories(type: TransactionType, names: List<String>) {
+    internal suspend fun setCategories(type: TransactionType, names: List<String>) {
         val normalized = names.map(String::trim).filter(String::isNotEmpty)
         require(normalized.distinctBy(String::lowercase).size == normalized.size) {
             "${type.label} category names must be non-empty and unique."
@@ -147,7 +173,8 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
         prepareMutation()
         val changes = mutableMapOf<String, JsonElement>()
         val root = readObject(CATEGORIES_FILE)
-        val old = categoryRecords(root, type)
+        val all = categoryRecords(root, type)
+        val old = all.filter { it.scope == CategoryScope.Home }
         val unused = old.toMutableList()
         val records = arrayOfNulls<CategoryRecord>(normalized.size)
         normalized.forEachIndexed { index, name ->
@@ -175,7 +202,7 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
             require(readArray(filename).isEmpty()) { "Cannot delete category with transactions: ${removed.name}" }
         }
         newIndexes.forEach { index ->
-            val key = newFileKey(normalized[index], old + records.filterNotNull())
+            val key = newFileKey(normalized[index], all + records.filterNotNull(), CategoryScope.Home)
             records[index] = CategoryRecord(normalized[index], key)
             val filename = transactionFilename(type, key)
             changes[filename] = JsonArray(emptyList())
@@ -199,10 +226,10 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
                 renamedCategories += previous.name to record.name
             }
         }
-        val updatedRoot = buildJsonObject {
-            root.forEach { (key, value) -> if (key != type.label) put(key, value) }
-            put(type.label, JsonArray(records.filterNotNull().map(CategoryRecord::toJson)))
+        val untouched = root.getValue(type.label).jsonArray.filterIndexed { index, _ ->
+            all[index].scope != CategoryScope.Home
         }
+        val updatedRoot = replaceCategoryRecords(root, type, records.filterNotNull().map(CategoryRecord::toJson) + untouched)
         writeVerified(CATEGORIES_FILE, updatedRoot)
         changes[CATEGORIES_FILE] = updatedRoot
         if (renamedCategories.isNotEmpty()) {
@@ -223,6 +250,54 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
         listedFiles = listedFiles - removed.toSet()
         publishLatest(changes, removed)
     }
+
+    suspend fun addCategory(type: TransactionType, scope: CategoryScope, name: String) {
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "Category name is required." }
+        prepareMutation()
+        val root = readObject(CATEGORIES_FILE)
+        val records = categoryRecords(root, type)
+        requireRecordingScope(scope)
+        require(records.none { it.scope == scope && it.name.equals(trimmed, true) }) {
+            "A ${scope.label} ${type.label.lowercase()} category named $trimmed already exists."
+        }
+        val record = CategoryRecord(trimmed, newFileKey(trimmed, records, scope), scope = scope)
+        val filename = transactionFilename(type, record.fileKey)
+        val emptyRows = JsonArray(emptyList())
+        val updatedRoot = replaceCategoryRecords(root, type, root.getValue(type.label).jsonArray + record.toJson())
+        writeVerified(filename, emptyRows)
+        writeVerified(CATEGORIES_FILE, updatedRoot)
+        publishLatest(mapOf(CATEGORIES_FILE to updatedRoot, filename to emptyRows))
+    }
+
+    suspend fun deleteCategory(owner: CategoryOwner) {
+        prepareMutation()
+        val root = readObject(CATEGORIES_FILE)
+        val records = categoryRecords(root, owner.type)
+        requireRecordingScope(owner.scope)
+        val record = records.firstOrNull { it.owner(owner.type) == owner } ?: throw CategoryUnavailableException()
+        val filename = transactionFilename(owner.type, record.fileKey)
+        require(readArray(filename).isEmpty()) { "Cannot delete category with transactions: ${record.name}" }
+        val updatedRoot = replaceCategoryRecords(
+            root,
+            owner.type,
+            root.getValue(owner.type.label).jsonArray.filterIndexed { index, _ -> records[index] != record },
+        )
+        writeVerified(CATEGORIES_FILE, updatedRoot)
+        directory.delete(filename)
+        listedFiles = listedFiles - filename
+        publishLatest(mapOf(CATEGORIES_FILE to updatedRoot), listOf(filename))
+    }
+
+    private suspend fun requireRecordingScope(scope: CategoryScope) {
+        val preferences = readObject(PREFERENCES_FILE)
+        require(travelMode(preferences).recordingMode == scope) {
+            "Recording mode changed. Reload the synced directory before changing categories."
+        }
+    }
+
+    private fun replaceCategoryRecords(root: JsonObject, type: TransactionType, records: List<JsonElement>) =
+        JsonObject(root + (type.label to JsonArray(records)))
 
     suspend fun mutateOwner(owner: FileOwner, transform: (FinanceDocument) -> FinanceDocument) {
         prepareMutation()
@@ -403,31 +478,31 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
             put("loans", files.getValue(LOANS_FILE))
             put("savings_goals", files.getValue(SAVINGS_GOALS_FILE))
         }
-        val expenses = mutableListOf<JsonElement>()
-        val incomes = mutableListOf<JsonElement>()
-        for (type in TransactionType.entries) {
-            val target = if (type == TransactionType.Expense) expenses else incomes
-            categoryRecords(categoriesRoot, type).forEach { record ->
-                val filename = transactionFilename(type, record.fileKey)
-                target += (files[filename] as? JsonArray).orEmpty().map { element ->
-                    JsonObject(element.jsonObject + ("category" to JsonPrimitive(record.name)))
-                }
+        val options = TransactionType.entries.flatMap { type ->
+            categoryRecords(categoriesRoot, type).map { CategoryOption(it.owner(type), it.name) }
+        }
+        val records = options.flatMap { (owner, name) ->
+            val filename = transactionFilename(owner.type, owner.fileKey)
+            (files[filename] as? JsonArray).orEmpty().mapIndexed { index, element ->
+                val row = FinanceJsonCodec.readRecord(element.jsonObject, owner.type, index)
+                row.copy(transaction = row.transaction.copy(category = name, owner = owner))
             }
         }
         val rootExtra = preferenceExtra["legacy_root"] as? JsonObject ?: JsonObject(emptyMap())
-        return FinanceJsonCodec.parse(
-            buildJsonObject {
-                rootExtra.forEach(::put)
-                put("expenses", JsonArray(expenses))
-                put("incomes", JsonArray(incomes))
-                put("budget_settings", settings)
-                put("categories", buildJsonObject {
-                    put("Expense", JsonArray(categoryRecords(categoriesRoot, TransactionType.Expense).map { JsonPrimitive(it.name) }))
-                    put("Income", JsonArray(categoryRecords(categoriesRoot, TransactionType.Income).map { JsonPrimitive(it.name) }))
-                })
-            },
+        return FinanceDocument(
+            records = records,
+            budgetSettings = settings,
+            categories = CategoryState(
+                expenses = options.filter { it.owner.type == TransactionType.Expense && it.owner.scope == CategoryScope.Home }.map { it.name },
+                incomes = options.filter { it.owner.type == TransactionType.Income && it.owner.scope == CategoryScope.Home }.map { it.name },
+                options = options,
+            ),
+            topLevelExtra = JsonObject(rootExtra.filterKeys { it !in legacyRootKeys }),
+            travelMode = travelMode(preferences),
         )
     }
+
+    private fun travelMode(preferences: JsonObject) = TravelMode.fromJson(preferences["travel_mode"] as? JsonObject)
 
     private suspend fun prepareMutation() {
         if (loadedFiles.isEmpty()) reload() else listedFiles = directory.listFiles().toSet()
@@ -449,18 +524,32 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
         _document.value = latest
     }
 
-    private suspend fun findTransaction(id: String, changes: MutableMap<String, JsonElement>): TransactionLocation {
+    private suspend fun findTransaction(
+        id: String,
+        changes: MutableMap<String, JsonElement>,
+        expectedOwner: CategoryOwner? = null,
+    ): TransactionLocation {
         val categories = changes.getValue(CATEGORIES_FILE).jsonObject
-        val filenames = TransactionType.entries.flatMap { type ->
-            categoryRecords(categories, type).map { transactionFilename(type, it.fileKey) }
+        val owners = TransactionType.entries.flatMap { type ->
+            categoryRecords(categories, type).map { it.owner(type) }
+        }.associateBy { transactionFilename(it.type, it.fileKey) }
+        if (expectedOwner != null) {
+            val filename = transactionFilename(expectedOwner.type, expectedOwner.fileKey)
+            val movedMessage = "Transaction moved or was removed. Reload and reopen it before making changes."
+            require(owners[filename] == expectedOwner) { movedMessage }
+            val rows = readArray(filename)
+            require(rows.any { it.idOrNull() == id }) { movedMessage }
+            changes[filename] = rows
+            return TransactionLocation(filename, rows, expectedOwner)
         }
-        val hint = filenames.firstOrNull { filename ->
+        val homeFiles = owners.filterValues { it.scope == CategoryScope.Home }.keys
+        val hint = homeFiles.firstOrNull { filename ->
             (loadedFiles[filename] as? JsonArray)?.any { it.idOrNull() == id } == true
         }
-        for (filename in listOfNotNull(hint) + filenames.filterNot { it == hint }) {
+        for (filename in listOfNotNull(hint) + homeFiles.filterNot { it == hint }) {
             val rows = readArray(filename)
             changes[filename] = rows
-            if (rows.any { it.idOrNull() == id }) return TransactionLocation(filename, rows)
+            if (rows.any { it.idOrNull() == id }) return TransactionLocation(filename, rows, owners.getValue(filename))
         }
         error("Transaction not found.")
     }
@@ -470,19 +559,20 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
         type: TransactionType,
         name: String,
         allowUnregistered: Boolean = false,
+        owner: CategoryOwner? = null,
     ): CategoryRecord {
         val root = changes.getValue(CATEGORIES_FILE).jsonObject
         val records = categoryRecords(root, type)
+        if (owner != null) {
+            return records.firstOrNull { it.owner(type) == owner } ?: throw CategoryUnavailableException()
+        }
         val trimmedName = name.trim()
-        records.firstOrNull { it.name.equals(trimmedName, true) }?.let { return it }
+        records.firstOrNull { it.scope == CategoryScope.Home && it.name.equals(trimmedName, true) }?.let { return it }
         require(allowUnregistered) { "Unknown ${type.label} category: $name" }
         require(trimmedName.isNotEmpty()) { "Category name is required." }
-        val record = CategoryRecord(trimmedName, newFileKey(trimmedName, records))
+        val record = CategoryRecord(trimmedName, newFileKey(trimmedName, records, CategoryScope.Home))
         writeVerified(transactionFilename(type, record.fileKey), JsonArray(emptyList()))
-        changes[CATEGORIES_FILE] = buildJsonObject {
-            root.forEach { (key, value) -> if (key != type.label) put(key, value) }
-            put(type.label, JsonArray((records + record).map(CategoryRecord::toJson)))
-        }
+        changes[CATEGORIES_FILE] = replaceCategoryRecords(root, type, root.getValue(type.label).jsonArray + record.toJson())
         writeVerified(CATEGORIES_FILE, changes.getValue(CATEGORIES_FILE))
         return record
     }
@@ -524,9 +614,12 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
         directory.readText(name)?.let { json.parseToJsonElement(it) as? JsonObject }
             ?: error("$name is missing or is not a JSON object.")
 
-    private suspend fun readArray(name: String): JsonArray {
-        val rows = directory.readText(name)?.let { json.parseToJsonElement(it) as? JsonArray }
+    private suspend fun readRawArray(name: String): JsonArray =
+        directory.readText(name)?.let { json.parseToJsonElement(it) as? JsonArray }
             ?: error("$name is missing or is not a JSON array.")
+
+    private suspend fun readArray(name: String): JsonArray {
+        val rows = readRawArray(name)
         if (!name.startsWith("transactions_")) return rows
         val identified = assignTransactionIds(name, rows)
         if (identified != rows) writeVerified(name, identified)
@@ -638,9 +731,14 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
             val name = value["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
             val key = value["file_key"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
             require(name.isNotEmpty() && key.matches(fileKeyRegex)) { "Invalid ${type.label} category entry." }
-            CategoryRecord(name, key, JsonObject(value.filterKeys { it !in setOf("name", "file_key") }))
+            val rawScope = value["scope"]
+            val scope = if (rawScope == null) CategoryScope.Home else {
+                CategoryScope.fromWire((rawScope as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull)
+                    ?: error("Invalid ${type.label} category scope.")
+            }
+            CategoryRecord(name, key, JsonObject(value.filterKeys { it !in setOf("name", "file_key") }), scope)
         }?.also { records ->
-            require(records.distinctBy { it.name.lowercase() }.size == records.size) {
+            require(records.distinctBy { it.scope to it.name.lowercase() }.size == records.size) {
                 "Duplicate ${type.label} category name."
             }
             require(records.distinctBy { it.fileKey.lowercase() }.size == records.size) {
@@ -648,7 +746,7 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
             }
         } ?: error("categories.json is missing ${type.label} categories.")
 
-    private fun newFileKey(name: String, records: List<CategoryRecord>): String {
+    private fun newFileKey(name: String, records: List<CategoryRecord>, liveScope: CategoryScope? = null): String {
         val base = Normalizer.normalize(name, Normalizer.Form.NFKD)
             .replace(Regex("\\p{M}+"), "")
             .lowercase()
@@ -656,6 +754,11 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
             .trim('-')
             .ifEmpty { "category" }
         val used = records.map { it.fileKey.lowercase() }.toSet()
+        if (liveScope != null) {
+            val prefix = if (liveScope == CategoryScope.Travel) "travel-" else ""
+            return generateSequence { "$prefix$base-${UUID.randomUUID().toString().replace("-", "")}" }
+                .first { it !in used }
+        }
         var key = base
         var suffix = 2
         while (key.lowercase() in used) key = "${base}-${suffix++}"
@@ -663,23 +766,36 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
     }
 
     private fun semantic(document: FinanceDocument) = document.copy(
-        records = document.records.sortedWith(
+        records = document.records.map { it.copy(transaction = it.transaction.copy(owner = null)) }.sortedWith(
             compareBy<FinanceRecord> { it.transaction.type.ordinal }
                 .thenBy { it.transaction.exportId },
+        ),
+        categories = document.categories.copy(
+            expenses = document.categories.expenses.ifEmpty { CategoryDefaults.expense },
+            incomes = document.categories.incomes.ifEmpty { CategoryDefaults.income },
+            options = emptyList(),
         ),
     )
 
     private fun encode(value: JsonElement): String = json.encodeToString(JsonElement.serializer(), value)
 
-    private data class CategoryRecord(val name: String, val fileKey: String, val extra: JsonObject = JsonObject(emptyMap())) {
+    private data class CategoryRecord(
+        val name: String,
+        val fileKey: String,
+        val extra: JsonObject = JsonObject(emptyMap()),
+        val scope: CategoryScope = CategoryScope.Home,
+    ) {
+        fun owner(type: TransactionType) = CategoryOwner(type, fileKey, scope)
+
         fun toJson() = buildJsonObject {
             extra.forEach { (key, value) -> if (key !in setOf("name", "file_key")) put(key, value) }
             put("name", name)
             put("file_key", fileKey)
+            if (scope == CategoryScope.Travel) put("scope", scope.wireValue)
         }
     }
 
-    private data class TransactionLocation(val filename: String, val rows: List<JsonElement>)
+    private data class TransactionLocation(val filename: String, val rows: List<JsonElement>, val owner: CategoryOwner)
 
     companion object {
         private const val LEGACY_FILE = "finance_data.json"
@@ -705,6 +821,8 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
 }
 
 enum class FileOwner { Budget, NetWorth, Loans, SavingsGoals }
+
+class CategoryUnavailableException : IllegalStateException("Selected category is unavailable. Choose a replacement.")
 
 private fun JsonElement.idOrNull(): String? =
     (this as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull

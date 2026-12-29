@@ -2,6 +2,7 @@ import { CheckCircle2, FileUp, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { cloneDocument, makeTransaction } from "../../shared/finance";
 import { reconcileBankTransactions } from "../../shared/reconciliation";
+import { categoriesFor, SCOPE_LABELS, travelMode } from "../../shared/travel-mode";
 import type { BankTransaction, CsvImportResult, FinanceDocument } from "../../shared/types";
 import { Button, Card, EmptyState, PageHeader } from "./ui";
 
@@ -16,6 +17,7 @@ export function ReconciliationScreen({
   const [rows, setRows] = useState<BankTransaction[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState("");
+  const mode = travelMode(document.budget_settings).recording;
 
   async function chooseCsv() {
     const result = await window.finance.chooseBankCsv();
@@ -37,12 +39,17 @@ export function ReconciliationScreen({
     if (!targets.length) {
       return;
     }
+    if (targets.some((bank) => !categoriesFor(document, mode, bank.transactionType).includes(bank.suggestedCategory))) {
+      setMessage(`Choose a ${SCOPE_LABELS[mode]} category for every transaction before adding.`);
+      return;
+    }
     const next = cloneDocument(document);
     targets.forEach((bank) => {
       const transaction = makeTransaction(bank.transactionType, {
         date: bank.date,
         amount: Math.abs(bank.amount),
-        category: bank.suggestedCategory || next.categories[bank.transactionType][0] || "Other",
+        category: bank.suggestedCategory,
+        ...(mode === "travel" ? { scope: mode } : {}),
         description: bank.payee || bank.purpose || "Imported bank transaction"
       });
       if (bank.transactionType === "Expense") {
@@ -66,7 +73,7 @@ export function ReconciliationScreen({
       <PageHeader
         eyebrow="Bank imports"
         title="Reconciliation"
-        description="Compare a German bank CSV export to your manual ledger, then add only the entries you need."
+        description={`Compare a German bank CSV export to your manual ledger. New records use ${SCOPE_LABELS[mode]} categories.`}
         action={<Button onClick={() => void chooseCsv()}><FileUp size={16} /> Import CSV</Button>}
       />
 
@@ -99,7 +106,10 @@ export function ReconciliationScreen({
                       <td>{entry.date}</td>
                       <td><strong>{entry.payee || "—"}</strong><span className="subtle-line">{entry.purpose}</span></td>
                       <td>{entry.transactionType}</td>
-                      <td><select value={entry.suggestedCategory} disabled={entry.status === "matched"} onChange={(event) => updateCategory(entry.id, event.target.value)}>{document.categories[entry.transactionType].map((category) => <option key={category}>{category}</option>)}</select></td>
+                      <td><select aria-label={"Category for " + (entry.payee || entry.date)} value={categoriesFor(document, mode, entry.transactionType).includes(entry.suggestedCategory) ? entry.suggestedCategory : ""} disabled={entry.status === "matched"} onChange={(event) => updateCategory(entry.id, event.target.value)}>
+                        <option value="" disabled>Choose a category</option>
+                        {categoriesFor(document, mode, entry.transactionType).map((category) => <option key={category}>{category}</option>)}
+                      </select></td>
                       <td className="number">{entry.amount.toLocaleString("de-DE", { style: "currency", currency: entry.currency || "EUR" })}</td>
                       <td><span className={"status-pill " + entry.status}>{entry.status === "matched" ? <CheckCircle2 size={14} /> : null}{entry.status}</span></td>
                     </tr>

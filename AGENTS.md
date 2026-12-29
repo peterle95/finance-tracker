@@ -2,19 +2,11 @@
 
 ## Project
 
-Personal finance tracker with Python/Tkinter, Electron/React, and Android clients. They share a synchronized split JSON directory.
+Personal finance tracker with Electron/React and Android clients. They share a synchronized split JSON directory.
 
 ## Commands
 
 ```bash
-# Desktop
-pip install -r requirements.txt
-python run.py
-FINANCE_DATA_DIR=/path/to/FinanceTrackerData python run.py
-
-# Python persistence tests
-python -m unittest tests.test_persistence
-
 # Modern desktop
 cd modern-desktop
 npm install
@@ -29,7 +21,7 @@ cd android
 
 ### Windows Gradle
 
-- Start with the smallest relevant task, for example: `.\gradlew.bat :app:testDebugUnitTest --tests com.peterle95.financetracker.data.PhoneTransactionIntakeTest --console=plain`.
+- Start with the smallest relevant task, for example: `.\gradlew.bat :app:testDebugUnitTest --tests com.peterle95.financetracker.data.FinanceDirectoryStoreTest --console=plain`.
 - Do not add `--no-daemon`: this project still forks a single-use daemon for its JVM settings, making a cold run slower.
 - Allow 120 seconds before treating a compile as stuck. Initial Kotlin/KSP compilation takes 34-70 seconds here and can be silent while compiling.
 - If a Gradle command times out, inspect `./gradlew.bat --status` before starting another one. Do not run duplicate builds while its daemon is active.
@@ -45,11 +37,10 @@ cd android
 
 ## Conventions
 
-- Python: PEP 8, Tkinter GUI, matplotlib charts, shared `AppState`
 - Modern desktop: Electron 43, React 19, TypeScript, Vite, Tailwind
 - Android: Kotlin + Jetpack Compose + Material 3, MVVM, kotlinx.serialization
 - Data schema shared: `/shared/finance_data_schema.md`
-- Live data is the complete shared directory; `finance_data.json` and `FINANCE_DATA_FILE` are migration compatibility only
+- Live data is the complete shared directory; `finance_data.json` is migration input, and Electron's `FINANCE_DATA_FILE` is legacy parent-directory compatibility only.
 - BNPL: `date` = 1st of next month, `behavior_date` = real spend date
 - No emoji in code/commits
 - Keep responses short, caveman-style when possible
@@ -58,8 +49,6 @@ cd android
 
 | File | Purpose |
 |------|---------|
-| `run.py` | Desktop entry point |
-| `finance_tracker/state.py` | Python split-data persistence |
 | `modern-desktop/` | Electron/React desktop client |
 | `android/` | Android app |
 | `android/app/src/main/java/com/peterle95/financetracker/data/FinanceDirectoryStore.kt` | Android split-data persistence |

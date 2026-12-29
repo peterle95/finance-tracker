@@ -24,6 +24,52 @@ enum class TransactionType(val label: String) {
     }
 }
 
+enum class CategoryScope(val label: String, val wireValue: String) {
+    Home("Home", "home"),
+    Travel("Travel", "travel");
+
+    companion object {
+        fun fromWire(value: String?) = entries.firstOrNull { it.wireValue == value }
+    }
+}
+
+enum class ReportScope(val label: String, val wireValue: String) {
+    Home("Home", "home"),
+    Travel("Travel", "travel"),
+    All("All", "all");
+
+    val includesRecurring: Boolean get() = this != Travel
+
+    fun includes(scope: CategoryScope) = this == All || wireValue == scope.wireValue
+
+    fun categoryLabel(name: String, scope: CategoryScope, qualify: Boolean): String =
+        if (this == All && qualify) "$name (${scope.label})" else name
+}
+
+data class TravelMode(
+    val recordingMode: CategoryScope = CategoryScope.Home,
+    val defaultReportingScope: ReportScope = ReportScope.All,
+) {
+    companion object {
+        fun fromJson(json: JsonObject?) = TravelMode(
+            recordingMode = CategoryScope.fromWire(json.stringValue("recording_mode", ""))
+                ?: CategoryScope.fromWire(json.stringValue("default_recording_mode", ""))
+                ?: CategoryScope.Home,
+            defaultReportingScope = ReportScope.entries.firstOrNull {
+                it.wireValue == json.stringValue("default_reporting_scope", "")
+            } ?: ReportScope.All,
+        )
+    }
+}
+
+data class CategoryOwner(
+    val type: TransactionType,
+    val fileKey: String,
+    val scope: CategoryScope,
+)
+
+data class CategoryOption(val owner: CategoryOwner, val name: String)
+
 data class FinanceTransaction(
     val uiKey: String,
     val exportId: String?,
@@ -33,14 +79,21 @@ data class FinanceTransaction(
     val category: String,
     val description: String,
     val behaviorDate: String?,
-)
+    val owner: CategoryOwner? = null,
+) {
+    val scope: CategoryScope get() = owner?.scope ?: CategoryScope.Home
+}
 
 data class CategoryState(
     val expenses: List<String> = CategoryDefaults.expense,
     val incomes: List<String> = CategoryDefaults.income,
+    val options: List<CategoryOption> = emptyList(),
 ) {
     fun forType(type: TransactionType): List<String> =
         if (type == TransactionType.Expense) expenses else incomes
+
+    fun forEntry(type: TransactionType, scope: CategoryScope): List<CategoryOption> =
+        options.filter { it.owner.type == type && it.owner.scope == scope }
 }
 
 data class FinanceTotals(

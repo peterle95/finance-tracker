@@ -2,12 +2,19 @@ package com.peterle95.financetracker.ui
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.peterle95.financetracker.data.FinanceRepository
+import com.peterle95.financetracker.data.CategoryUnavailableException
+import com.peterle95.financetracker.data.RecordingCatalog
 import com.peterle95.financetracker.data.SyncedFileStatus
 import com.peterle95.financetracker.domain.BudgetSettings
 import com.peterle95.financetracker.domain.CategoryState
+import com.peterle95.financetracker.domain.CategoryOwner
+import com.peterle95.financetracker.domain.CategoryScope
 import com.peterle95.financetracker.domain.DashboardSummary
 import com.peterle95.financetracker.domain.FinanceAggregator
 import com.peterle95.financetracker.domain.FinanceTransaction
@@ -16,8 +23,11 @@ import com.peterle95.financetracker.domain.IncomeSource
 import com.peterle95.financetracker.domain.Loan
 import com.peterle95.financetracker.domain.SavingsGoal
 import com.peterle95.financetracker.domain.TransactionUiLogic
+import com.peterle95.financetracker.domain.TransactionDraft
 import com.peterle95.financetracker.domain.TransactionType
+import com.peterle95.financetracker.domain.TravelMode
 import com.peterle95.financetracker.domain.parseAmountText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +52,18 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = CategoryState(),
+    )
+
+    val travelMode: StateFlow<TravelMode> = repository.travelMode.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = TravelMode(),
+    )
+
+    val recordingCatalog: StateFlow<RecordingCatalog> = repository.recordingCatalog.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = RecordingCatalog(),
     )
 
     val budgetSettings: StateFlow<JsonObject> = repository.budgetSettings.stateIn(
@@ -72,43 +94,54 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     val messages = MutableSharedFlow<String>()
 
-    fun addTransaction(
-        type: TransactionType,
-        amountText: String,
-        category: String,
-        description: String,
-        date: String,
-        isBnpl: Boolean = false,
-    ) {
+    var transactionDraft by mutableStateOf(TransactionDraft())
+        private set
+    var savingTransaction by mutableStateOf(false)
+        private set
+
+    fun changeTransactionDraft(transform: (TransactionDraft) -> TransactionDraft) {
+        if (!savingTransaction) transactionDraft = transform(transactionDraft)
+    }
+
+    fun addTransaction() {
+        if (savingTransaction) return
+        val draft = transactionDraft
+        savingTransaction = true
         viewModelScope.launch {
             runCatching {
-                val amount = amountText.trim().toDouble()
+                val amount = draft.amount.trim().toDouble()
                 require(amount > 0.0) { "Amount must be greater than zero." }
-                require(date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "Date must use YYYY-MM-DD." }
-                LocalDate.parse(date)
-                require(category.isNotBlank()) { "Choose a category." }
-                val bookingDates = TransactionUiLogic.bookingDatesFor(type, date, isBnpl)
+                val date = requireIsoDate(draft.date, "Date")
+                val owner = requireNotNull(draft.owner) { "Choose a category." }
+                val directoryUri = requireNotNull(draft.directoryUri) { "Choose a category from the synced directory." }
+                val bookingDates = TransactionUiLogic.bookingDatesFor(draft.type, date, draft.isBnpl)
+                transactionDraft = draft.copy(saveAttempted = true)
                 repository.addTransaction(
-                    type = type,
+                    type = draft.type,
                     date = bookingDates.date,
                     amount = amount,
-                    category = category,
-                    description = description.trim(),
+                    owner = owner,
+                    description = draft.description.trim(),
+                    directoryUri = directoryUri,
+                    transactionId = draft.transactionId,
                     behaviorDate = bookingDates.behaviorDate,
+                    isRetry = draft.saveAttempted,
                 )
-            }.onSuccess {
+            }.also { savingTransaction = false }.onSuccess {
+                transactionDraft = TransactionDraft(type = draft.type, date = draft.date)
                 messages.emit("Transaction saved.")
             }.onFailure {
-                messages.emit(it.message ?: "Could not save transaction.")
+                reportTransactionFailure(it, "Could not save transaction.")
             }
         }
     }
 
-    fun deleteTransaction(exportId: String?) {
+    fun deleteTransaction(transaction: FinanceTransaction) {
         viewModelScope.launch {
             runCatching {
+                val exportId = transaction.exportId
                 require(!exportId.isNullOrBlank()) { "This transaction has no JSON id and cannot be deleted from Android." }
-                repository.deleteTransaction(exportId)
+                repository.deleteTransaction(exportId, transaction.owner)
             }.onSuccess {
                 messages.emit("Transaction deleted.")
             }.onFailure {
@@ -118,16 +151,18 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateTransaction(
-        exportId: String?,
+        transaction: FinanceTransaction,
         type: TransactionType,
         amountText: String,
-        category: String,
+        owner: CategoryOwner,
         description: String,
         date: String,
         behaviorDate: String?,
+        onComplete: (Boolean) -> Unit,
     ) {
         viewModelScope.launch {
             runCatching {
+                val exportId = transaction.exportId
                 require(!exportId.isNullOrBlank()) {
                     "This transaction has no JSON id and cannot be modified from Android."
                 }
@@ -135,31 +170,47 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 require(amount > 0.0) { "Amount must be greater than zero." }
                 val parsedDate = requireIsoDate(date, "Date")
                 val parsedBehaviorDate = optionalIsoDate(behaviorDate.orEmpty(), "Behavior date")
-                require(category.isNotBlank()) { "Choose a category." }
                 repository.updateTransaction(
                     exportId = exportId,
                     type = type,
                     date = parsedDate,
                     amount = amount,
-                    category = category,
+                    owner = owner,
+                    sourceOwner = transaction.owner,
                     description = description.trim(),
                     behaviorDate = parsedBehaviorDate,
                 )
             }.onSuccess {
+                onComplete(true)
                 messages.emit("Transaction updated.")
             }.onFailure {
-                messages.emit(it.message ?: "Could not update transaction.")
+                onComplete(false)
+                reportTransactionFailure(it, "Could not update transaction.")
             }
         }
     }
 
-    fun setCategories(type: TransactionType, categories: List<String>) {
+    private suspend fun reportTransactionFailure(error: Throwable, fallback: String) {
+        if (error is CancellationException) throw error
+        if (error is CategoryUnavailableException) reloadFromSyncedFile(showMessage = false)
+        messages.emit(error.message ?: fallback)
+    }
+
+    fun addCategory(type: TransactionType, scope: CategoryScope, name: String, onSaved: () -> Unit) =
+        changeCategories(onSaved) { repository.addCategory(type, scope, name) }
+
+    fun deleteCategory(owner: CategoryOwner, onSaved: () -> Unit) =
+        changeCategories(onSaved) { repository.deleteCategory(owner) }
+
+    private fun changeCategories(onSaved: () -> Unit, change: suspend () -> Unit) {
         viewModelScope.launch {
             runCatching {
-                repository.setCategories(type, categories)
+                change()
             }.onSuccess {
+                onSaved()
                 messages.emit("Categories updated.")
             }.onFailure {
+                if (it is CancellationException) throw it
                 messages.emit(
                     if (it.message?.startsWith("Cannot delete category with transactions:") == true) {
                         "Move or delete this category's transactions first."

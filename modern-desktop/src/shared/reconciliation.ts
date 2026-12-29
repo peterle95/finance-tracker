@@ -1,4 +1,5 @@
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from "./finance";
+import { scopeOf, travelMode } from "./travel-mode";
 import type { BankTransaction, CsvImportResult, FinanceDocument, TransactionType } from "./types";
 
 const KEYWORD_CATEGORIES: Array<[string[], string]> = [
@@ -153,6 +154,7 @@ export function suggestBankCategory(
   const history = new Map<string, number>();
   const normalizedPayee = transaction.payee.toLocaleLowerCase("de-DE").slice(0, 10);
   source.forEach((entry) => {
+    if (scopeOf(entry) !== "home" || !categories.includes(entry.category)) return;
     const searchable = (entry.description + " " + entry.category).toLocaleLowerCase("de-DE");
     if (normalizedPayee && searchable.includes(normalizedPayee)) {
       history.set(entry.category, (history.get(entry.category) ?? 0) + 1);
@@ -189,6 +191,7 @@ export function reconcileBankTransactions(
   document: FinanceDocument
 ): BankTransaction[] {
   const used = new Set<string>();
+  const mode = travelMode(document.budget_settings).recording;
   return transactions.map((bankTransaction) => {
     const source = bankTransaction.transactionType === "Expense" ? document.expenses : document.incomes;
     const candidates = source
@@ -205,7 +208,9 @@ export function reconcileBankTransactions(
       }
       return {
         ...bankTransaction,
-        suggestedCategory: match.manual.category,
+        suggestedCategory: scopeOf(match.manual) === mode && (mode === "home" || match.difference === 0)
+          ? match.manual.category
+          : mode === "home" ? suggestBankCategory(bankTransaction, document) : "",
         status: match.difference === 0 ? "matched" : "possible",
         matchedTransactionId: id || undefined,
         matchConfidence: match.difference === 0 ? "exact" : "fuzzy_date"
@@ -213,7 +218,7 @@ export function reconcileBankTransactions(
     }
     return {
       ...bankTransaction,
-      suggestedCategory: suggestBankCategory(bankTransaction, document),
+      suggestedCategory: mode === "home" ? suggestBankCategory(bankTransaction, document) : "",
       status: "missing"
     };
   });

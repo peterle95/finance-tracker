@@ -29,10 +29,11 @@ import {
   spendingPace
 } from "../../shared/finance";
 import { DEFAULT_RANGE_SETTINGS, type DefaultRangeSettings } from "../../shared/range-settings";
+import { reportingDocument, SCOPE_LABELS, travelMode } from "../../shared/travel-mode";
 import type { HistoricalBreakdownMode, TransactionDateBasis } from "../../shared/finance";
-import type { FinanceDocument, TransactionType } from "../../shared/types";
+import type { FinanceDocument, ReportingScope, TransactionType } from "../../shared/types";
 import { tooltipStyle, tooltipTextStyle } from "./chartStyles";
-import { Button, Card, PageHeader } from "./ui";
+import { Button, Card, PageHeader, ScopeSelect } from "./ui";
 
 const COLORS = ["#f5c451", "#2dd4bf", "#7dd3fc", "#8b5cf6", "#fb7185", "#fb923c", "#84cc16"];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -40,10 +41,6 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 type ChartKind = "pie" | "history" | "line" | "heatmap" | "pace";
 type HistoryMode = "total" | HistoricalBreakdownMode;
 type HistoryDisplay = "value" | "percentage";
-
-function setChartValue(row: Record<string, string | number>, key: string, value: number): void {
-  Object.defineProperty(row, key, { value, enumerable: true, configurable: true, writable: true });
-}
 
 function trendValues(values: number[]): number[] {
   if (values.length < 2) {
@@ -68,10 +65,10 @@ function lineRows(
   let month = start;
   while (month <= end) {
     const row: Record<string, string | number> = { month };
-    categories.forEach((category) => {
-      setChartValue(row, category, monthTransactions(document, "Expense", month, dateBasis)
+    categories.forEach((category, index) => {
+      row["series" + index] = monthTransactions(document, "Expense", month, dateBasis)
         .filter((transaction) => transaction.category === category)
-        .reduce((total, transaction) => total + transaction.amount, 0));
+        .reduce((total, transaction) => total + transaction.amount, 0);
     });
     rows.push(row);
     month = monthOffset(month, 1);
@@ -91,26 +88,34 @@ export function ReportsScreen({
   onExport(name: string, text: string): void;
 }) {
   const [kind, setKind] = useState<ChartKind>(defaultBehaviors.reportView);
+  const [scope, setScope] = useState<ReportingScope>(() => travelMode(document.budget_settings).defaultReporting);
+  const [historyMode, setHistoryMode] = useState<HistoryMode>(defaultBehaviors.reportHistoryMode);
+  const [includeRecurring, setIncludeRecurring] = useState(defaultBehaviors.reportIncludeRecurring);
+  const labelRecurring = includeRecurring && (kind === "pie" || (kind === "history" && historyMode === "categories"));
+  const scoped = useMemo(() => reportingDocument(document, scope, labelRecurring), [document, scope, labelRecurring]);
   const [type, setType] = useState<TransactionType>(defaultBehaviors.reportType);
   const [dateFilterMode, setDateFilterMode] = useState<"month" | "range">("month");
   const [month, setMonth] = useState(currentMonth());
   const [startMonth, setStartMonth] = useState(monthOffset(currentMonth(), -(defaultRanges.reportLineMonths - 1)));
   const [endMonth, setEndMonth] = useState(currentMonth());
-  const [selectedCategories, setSelectedCategories] = useState<string[]>(document.categories[defaultBehaviors.reportType].slice(0, 3));
+  const [categorySelection, setCategorySelection] = useState<string[] | null>(null);
+  const selectedCategories = categorySelection === null
+    ? scoped.categories.Expense.slice(0, 3)
+    : categorySelection.filter((category) => scoped.categories.Expense.includes(category));
   const rangeStart = dateFilterMode === "month" ? month : startMonth;
   const rangeEnd = dateFilterMode === "month" ? month : endMonth;
-  const historyMonths = dateFilterMode === "month" ? 1 : Math.max(1, (Number(rangeEnd.slice(0, 4)) - Number(rangeStart.slice(0, 4))) * 12 + Number(rangeEnd.slice(5)) - Number(rangeStart.slice(5)) + 1);
+  const validRange = Boolean(rangeStart && rangeEnd && rangeStart <= rangeEnd);
+  const historyMonths = !validRange ? 0 : dateFilterMode === "month" ? 1
+    : (Number(rangeEnd.slice(0, 4)) - Number(rangeStart.slice(0, 4))) * 12 + Number(rangeEnd.slice(5)) - Number(rangeStart.slice(5)) + 1;
   const [dateBasis, setDateBasis] = useState<TransactionDateBasis>(defaultBehaviors.reportDateBasis);
-  const [historyMode, setHistoryMode] = useState<HistoryMode>(defaultBehaviors.reportHistoryMode);
   const [historyDisplay, setHistoryDisplay] = useState<HistoryDisplay>(defaultBehaviors.reportHistoryDisplay);
-  const [includeRecurring, setIncludeRecurring] = useState(defaultBehaviors.reportIncludeRecurring);
   const [showHistoryLabels, setShowHistoryLabels] = useState(defaultBehaviors.reportShowHistoryLabels);
-  const pieData = categoryTotals(document, type, rangeStart, rangeEnd, includeRecurring, dateBasis);
-  const historyData = historicalTotals(document, type, historyMonths, rangeEnd, dateBasis, includeRecurring);
+  const pieData = validRange ? categoryTotals(scoped, type, rangeStart, rangeEnd, includeRecurring, dateBasis) : [];
+  const historyData = historicalTotals(scoped, type, historyMonths, rangeEnd, dateBasis, includeRecurring);
   const historyMonthLabels = historyData.map((entry) => entry.month);
   const rawHistorySeries = historyMode === "total"
     ? [{ name: type === "Expense" ? "Expenses" : "Income", values: historyData.map((entry) => entry.value) }]
-    : historicalBreakdown(document, type, historyMonthLabels, historyMode, includeRecurring, dateBasis);
+    : historicalBreakdown(scoped, type, historyMonthLabels, historyMode, includeRecurring, dateBasis);
   const historySeries = historyDisplay === "percentage" && historyMode === "categories"
     ? rawHistorySeries.map((series) => ({
       ...series,
@@ -135,8 +140,8 @@ export function ReportsScreen({
         : rawHistorySeries;
   const historyChartData = historyMonthLabels.map((historyMonth, index) => {
     const row: Record<string, string | number> = { month: historyMonth };
-    historySeries.forEach((series) => {
-      setChartValue(row, series.name, series.values[index] ?? 0);
+    historySeries.forEach((series, seriesIndex) => {
+      row["series" + seriesIndex] = series.values[index] ?? 0;
     });
     if (historyMode === "total") {
       row.Trend = trendValues(historyData.map((entry) => entry.value))[index] ?? 0;
@@ -144,24 +149,27 @@ export function ReportsScreen({
     return row;
   });
   const historyUsesPercent = historyDisplay === "percentage" && (historyMode === "categories" || historyMode === "flexible");
-  const categoryLine = useMemo(
-    () => lineRows(document, rangeStart, rangeEnd, selectedCategories, dateBasis),
-    [document, rangeStart, rangeEnd, selectedCategories, dateBasis]
-  );
-  const heatmap = dayOfWeekHeatmap(document, historyMonths, rangeEnd, dateBasis);
-  const pace = spendingPace(document, month, dateBasis);
+  const categoryLine = kind === "line" && validRange ? lineRows(scoped, rangeStart, rangeEnd, selectedCategories, dateBasis) : [];
+  const heatmap = dayOfWeekHeatmap(scoped, historyMonths, rangeEnd, dateBasis);
+  const pace = spendingPace(scoped, month, dateBasis);
   const reportPeriod = kind === "history"
     ? "Last " + historyMonths + " months"
     : kind === "pie" ? rangeStart + " to " + rangeEnd : kind === "pace" ? month : rangeStart + " to " + rangeEnd;
   const reportValues = kind === "history"
     ? historyChartData.map((row) => row.month + ": " + historySeries
-      .map((series) => series.name + " " + (historyUsesPercent ? Number(row[series.name]).toFixed(1) + "%" : formatCurrency(Number(row[series.name]))))
+      .map((series, index) => series.name + " " + (historyUsesPercent ? Number(row["series" + index]).toFixed(1) + "%" : formatCurrency(Number(row["series" + index]))))
       .join(", "))
-    : pieData.map((entry) => entry.name + ": " + formatCurrency(entry.value));
+    : kind === "line"
+      ? categoryLine.map((row) => row.month + ": " + selectedCategories.map((name, index) => `${name} ${formatCurrency(Number(row["series" + index]))}`).join(", "))
+      : kind === "heatmap" ? heatmap.map((entry) => DAYS[entry.day] + ": " + formatCurrency(entry.value))
+        : kind === "pace" ? ["Spent to date: " + formatCurrency(pace.spent),
+          ...(scope === "travel" ? [] : ["Remaining flexible budget: " + formatCurrency(pace.remainingBudget), "Target per day: " + formatCurrency(pace.dailyTarget)])]
+          : pieData.map((entry) => entry.name + ": " + formatCurrency(entry.value));
   const report = [
     "FINANCE REPORT",
     "",
     "View: " + kind,
+    "Scope: " + SCOPE_LABELS[scope],
     "Date basis: " + (dateBasis === "behavior" ? "Spend date (metadata)" : "Transaction date"),
     ...(kind === "history" ? ["History mode: " + historyMode, "Display: " + historyDisplay] : []),
     "Period: " + reportPeriod,
@@ -170,9 +178,9 @@ export function ReportsScreen({
   ].join("\n");
 
   function toggleCategory(category: string) {
-    setSelectedCategories((current) => current.includes(category)
-      ? current.filter((entry) => entry !== category)
-      : [...current, category]);
+    setCategorySelection(selectedCategories.includes(category)
+      ? selectedCategories.filter((entry) => entry !== category)
+      : [...selectedCategories, category]);
   }
 
   return (
@@ -197,6 +205,7 @@ export function ReportsScreen({
           ))}
         </div>
         <div className="toolbar">
+          <ScopeSelect label="Report scope" value={scope} onChange={(value) => { setScope(value); setCategorySelection(null); }} />
           <select
             aria-label="Report date basis"
             value={dateBasis}
@@ -237,7 +246,7 @@ export function ReportsScreen({
                   <option value="percentage">{historyMode === "over-under" ? "Net result" : "Percentage"}</option>
                 </select>
               ) : null}
-              {historyMode === "total" || historyMode === "categories" ? (
+              {scope !== "travel" && (historyMode === "total" || historyMode === "categories") ? (
                 <label className="check-row toolbar-check">
                   <input type="checkbox" checked={includeRecurring} onChange={(event) => setIncludeRecurring(event.target.checked)} />
                   <span>{type === "Expense" ? "Include fixed costs" : "Include base income"}</span>
@@ -249,11 +258,7 @@ export function ReportsScreen({
               </label>
             </>
           ) : null}
-          {kind === "line" ? (
-            <>
-            </>
-          ) : null}
-          {kind === "pie" ? (
+          {kind === "pie" && scope !== "travel" ? (
             <label className="check-row toolbar-check">
               <input type="checkbox" checked={includeRecurring} onChange={(event) => setIncludeRecurring(event.target.checked)} />
               <span>{type === "Expense" ? "Include fixed costs" : "Include base income"}</span>
@@ -292,20 +297,21 @@ export function ReportsScreen({
                 {historyDisplay === "percentage" && historyMode === "over-under" ? <ReferenceLine y={0} stroke="#94a3b8" /> : null}
                 {historySeries.map((series, index) => (
                   <Bar
-                    key={series.name}
-                    dataKey={series.name}
+                    key={index}
+                    name={series.name}
+                    dataKey={"series" + index}
                     stackId={historyMode === "categories" ? "categories" : undefined}
                     radius={historyMode === "categories" ? 0 : [8, 8, 0, 0]}
                     fill={historyMode === "total" ? type === "Expense" ? "#fb7185" : "#2dd4bf" : COLORS[index % COLORS.length]}
                   >
                     {historyDisplay === "percentage" && (historyMode === "flexible" || historyMode === "over-under")
                       ? historyChartData.map((row) => {
-                        const value = Number(row[series.name]);
+                        const value = Number(row["series" + index]);
                         const positive = historyMode === "flexible" ? value <= 100 : value >= 0;
                         return <Cell key={String(row.month)} fill={positive ? "#2dd4bf" : "#fb7185"} />;
                       })
                       : null}
-                    {showHistoryLabels ? <LabelList dataKey={series.name} position="top" formatter={(value) => historyUsesPercent ? Math.round(Number(value)) + "%" : "€" + Math.round(Number(value))} /> : null}
+                    {showHistoryLabels ? <LabelList dataKey={"series" + index} position="top" formatter={(value) => historyUsesPercent ? Math.round(Number(value)) + "%" : "€" + Math.round(Number(value))} /> : null}
                   </Bar>
                 ))}
                 {historyMode === "total" ? <Line type="monotone" dataKey="Trend" stroke="#f5c451" strokeWidth={2} strokeDasharray="7 5" dot={false} /> : null}
@@ -319,14 +325,14 @@ export function ReportsScreen({
         <Card className="chart-card report-chart">
           <div className="card-heading"><div><p className="eyebrow">Selected categories</p><h2>Expense trends</h2></div></div>
           <div className="chip-list">
-            {document.categories.Expense.map((category) => <button key={category} className={selectedCategories.includes(category) ? "selected-chip" : ""} onClick={() => toggleCategory(category)}>{category}</button>)}
+            {scoped.categories.Expense.map((category) => <button key={category} className={selectedCategories.includes(category) ? "selected-chip" : ""} onClick={() => toggleCategory(category)}>{category}</button>)}
           </div>
           <ResponsiveContainer width="100%" height={400}>
             <LineChart data={categoryLine}>
               <XAxis dataKey="month" tickLine={false} axisLine={false} />
               <YAxis tickFormatter={(value) => "€" + Math.round(value)} tickLine={false} axisLine={false} width={70} />
               <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipTextStyle} itemStyle={tooltipTextStyle} formatter={(value) => formatCurrency(Number(value))} />
-              {selectedCategories.map((category, index) => <Line key={category} type="monotone" dataKey={category} stroke={COLORS[index % COLORS.length]} strokeWidth={3} dot={{ r: 3 }} />)}
+              {selectedCategories.map((category, index) => <Line key={category} name={category} type="monotone" dataKey={"series" + index} stroke={COLORS[index % COLORS.length]} strokeWidth={3} dot={{ r: 3 }} />)}
             </LineChart>
           </ResponsiveContainer>
         </Card>
@@ -344,7 +350,10 @@ export function ReportsScreen({
         </Card>
       ) : null}
 
-      {kind === "pace" ? (
+      {kind === "pace" && scope === "travel" ? <Card className="projection-hero">
+        <div className="card-heading"><div><p className="eyebrow">{month}</p><h2>Travel spending</h2></div></div>
+        <div className="projection-total"><span>Spent to date</span><strong>{formatCurrency(pace.spent)}</strong></div>
+      </Card> : kind === "pace" ? (
         <div className="two-column">
           <Card className="projection-hero">
             <div className="card-heading"><div><p className="eyebrow">{month}</p><h2>{pace.status}</h2></div></div>

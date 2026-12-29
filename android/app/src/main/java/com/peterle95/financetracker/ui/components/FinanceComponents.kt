@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.peterle95.financetracker.domain.ReportScope
 
 fun money(value: Double): String = "€%,.2f".format(value)
 
@@ -47,26 +48,49 @@ fun CategoryDropdown(
     categories: List<String>,
     onSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
+) = OptionDropdown(label, selected, categories, { it }, onSelected, modifier)
+
+@Composable
+fun <T> OptionDropdown(
+    label: String,
+    selected: String,
+    options: List<T>,
+    labelFor: (T) -> String,
+    onSelected: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column(modifier = modifier) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         OutlinedButton(
             onClick = { expanded = true },
+            enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(selected.ifBlank { "Select" })
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            categories.forEach { category ->
+            options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(category) },
+                    text = { Text(labelFor(option)) },
+                    enabled = enabled,
                     onClick = {
                         expanded = false
-                        onSelected(category)
+                        onSelected(option)
                     },
                 )
             }
         }
     }
 }
+
+@Composable
+fun ReportScopeDropdown(scope: ReportScope, onSelected: (ReportScope?) -> Unit) =
+    OptionDropdown(
+        label = "Report scope",
+        selected = scope.label,
+        options = ReportScope.entries + listOf(null),
+        labelFor = { it?.label ?: "Use shared default" },
+        onSelected = onSelected,
+    )

@@ -1,8 +1,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { CalendarDays, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { isoToday, makeTransaction } from "../../shared/finance";
-import type { FinanceDocument, FinanceTransaction, TransactionType } from "../../shared/types";
+import { isoToday, makeTransaction, nextMonthFirst } from "../../shared/finance";
+import { categoriesFor, scopeOf, SCOPE_LABELS, travelMode } from "../../shared/travel-mode";
+import type { CategoryScope, FinanceDocument, FinanceTransaction, TransactionType } from "../../shared/types";
 import { Button } from "./ui";
 
 interface TransactionEditorProps {
@@ -23,47 +24,54 @@ export function TransactionEditor({
   onSubmit
 }: TransactionEditorProps) {
   const originalDate = transaction?.behavior_date ?? transaction?.date ?? isoToday();
+  const originalScope = transaction ? scopeOf(transaction) : travelMode(document.budget_settings).recording;
   const [date, setDate] = useState(originalDate);
   const [amount, setAmount] = useState(String(transaction?.amount ?? ""));
-  const [category, setCategory] = useState(transaction?.category ?? document.categories[type][0] ?? "Other");
+  const [scope, setScope] = useState(originalScope);
+  const [category, setCategory] = useState(transaction?.category ?? "");
   const [description, setDescription] = useState(transaction?.description ?? "");
   const [bnpl, setBnpl] = useState(type === "Expense" && !transaction ? true : Boolean(transaction?.behavior_date));
+  const categories = categoriesFor(document, scope, type);
+  const correctingScope = Boolean(transaction && scope !== originalScope);
 
   useEffect(() => {
     if (open) {
       const nextDate = transaction?.behavior_date ?? transaction?.date ?? isoToday();
       setDate(nextDate);
-      setAmount(transaction?.amount ? String(transaction.amount) : "");
-      setCategory(transaction?.category ?? document.categories[type][0] ?? "Other");
+      setAmount(String(transaction?.amount ?? ""));
+      setScope(originalScope);
+      setCategory(transaction?.category ?? "");
       setDescription(transaction?.description ?? "");
       setBnpl(type === "Expense" && !transaction ? true : Boolean(transaction?.behavior_date));
     }
-  }, [open, transaction, type, document.categories]);
+  }, [open, transaction, type, originalScope]);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const numericAmount = Number(amount);
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || !date || !category) {
+    if (!categories.includes(category) || (!correctingScope && (!Number.isFinite(numericAmount) || numericAmount <= 0 || !date))) {
       return;
     }
     const values = {
       date,
       amount: numericAmount,
       category,
-      description
+      description,
+      ...(scope === "travel" ? { scope } : {})
     };
-    const saved = transaction
-      ? {
-        ...transaction,
-        ...values,
-        date: bnpl ? makeTransaction(type, values, true).date : date,
-        behavior_date: bnpl ? date : undefined
-      }
-      : makeTransaction(type, values, bnpl);
+    const datesChanged = date !== originalDate || bnpl !== Boolean(transaction?.behavior_date);
     if (transaction) {
+      const saved = correctingScope
+        ? { ...transaction, category, scope: scope === "travel" ? scope : undefined }
+        : {
+          ...transaction,
+          ...values,
+          date: datesChanged ? (bnpl ? nextMonthFirst(date) : date) : transaction.date,
+          behavior_date: datesChanged ? (bnpl ? date : undefined) : transaction.behavior_date
+        };
       onSubmit(type, saved, transaction);
     } else {
-      onSubmit(type, saved);
+      onSubmit(type, makeTransaction(type, values, bnpl));
     }
     onOpenChange(false);
   }
@@ -78,7 +86,7 @@ export function TransactionEditor({
               <p className="eyebrow">{transaction ? "Edit entry" : "New entry"}</p>
               <Dialog.Title>{type === "Expense" ? "Expense" : "Income"} transaction</Dialog.Title>
               <Dialog.Description id="transaction-editor-description">
-                Add a precise record to the shared finance file.
+                {transaction ? "Choose a destination category to correct its scope." : `Recording in ${SCOPE_LABELS[scope]}.`}
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -96,6 +104,7 @@ export function TransactionEditor({
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
                 required
+                disabled={correctingScope}
               />
             </label>
             <label>
@@ -110,21 +119,32 @@ export function TransactionEditor({
                 onChange={(event) => setAmount(event.target.value)}
                 placeholder="0.00"
                 required
+                disabled={correctingScope}
               />
             </label>
+            {transaction ? <label className="span-two"><span>Transaction scope</span>
+              <select value={scope} onChange={(event) => {
+                const next = event.target.value as CategoryScope;
+                setScope(next);
+                setCategory(next === originalScope ? transaction.category : "");
+              }}><option value="home">Home</option><option value="travel">Travel</option></select>
+            </label> : null}
             <label className="span-two">
               <span>Category</span>
-              <select aria-label="Category" value={category} onChange={(event) => setCategory(event.target.value)}>
-                {document.categories[type].map((entry) => (
+              <select name="category" required value={categories.includes(category) ? category : ""} onChange={(event) => setCategory(event.target.value)}>
+                <option value="" disabled>Choose a category</option>
+                {categories.map((entry) => (
                   <option key={entry} value={entry}>{entry}</option>
                 ))}
               </select>
+              {!categories.length ? <small>Add a {SCOPE_LABELS[scope]} {type.toLowerCase()} category in Categories first.</small> : null}
             </label>
             <label className="span-two">
               <span>Description</span>
               <input
                 aria-label="Description"
                 value={description}
+                disabled={correctingScope}
                 onChange={(event) => setDescription(event.target.value)}
                 placeholder="What was this for?"
               />
@@ -134,6 +154,7 @@ export function TransactionEditor({
                 <input
                   type="checkbox"
                   checked={bnpl}
+                  disabled={correctingScope}
                   onChange={(event) => setBnpl(event.target.checked)}
                 />
                 <span>

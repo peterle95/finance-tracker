@@ -38,4 +38,13 @@ describe("bank CSV reconciliation", () => {
     expect(reconciled[0].status).toBe("missing");
     expect(reconciled[0].suggestedCategory).toBe("Entertainment");
   });
+
+  it("does not guess a Travel category even when a Home keyword matches one with the same name", () => {
+    const result = parseBankCsvText("Date,Amount,Payee,Purpose\n2026-06-12,-33.20,Netflix,Subscription\n");
+    const document = defaultDocument();
+    document.budget_settings.travel_mode = { recording_mode: "travel" };
+    document.travel_categories = { Expense: ["Entertainment"], Income: [] };
+
+    expect(reconcileBankTransactions(result.transactions, document)[0]).toMatchObject({ status: "missing", suggestedCategory: "" });
+  });
 });

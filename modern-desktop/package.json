@@ -8,13 +8,14 @@
     "postinstall": "npm run install:electron",
     "install:electron": "node scripts/install-electron.mjs",
     "dev": "npm exec -- electron-vite dev",
-    "build": "npm run typecheck && npm exec -- electron-vite build",
+    "build": "npm run build:bundle && node scripts/build-windows.mjs",
+    "build:bundle": "npm run typecheck && npm exec -- electron-vite build",
     "preview": "npm exec -- electron-vite preview",
     "typecheck": "npm exec -- tsc --noEmit",
     "test": "npm exec -- vitest run",
     "test:watch": "npm exec -- vitest",
-    "test:e2e": "npm run build && npm exec -- playwright test",
-    "package:win": "npm run build && npm exec -- electron-builder --win nsis"
+    "test:e2e": "npm run build:bundle && npm exec -- playwright test",
+    "package:win": "npm run build:bundle && npm exec -- electron-builder --win nsis"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.19",

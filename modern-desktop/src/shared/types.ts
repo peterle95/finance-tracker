@@ -1,4 +1,13 @@
 export type TransactionType = "Expense" | "Income";
+export type CategoryScope = "home" | "travel";
+export type ReportingScope = CategoryScope | "all";
+
+export interface TravelModeSettings {
+  recording_mode?: CategoryScope;
+  default_recording_mode?: CategoryScope;
+  default_reporting_scope?: ReportingScope;
+  [key: string]: unknown;
+}
 
 export interface FinanceTransaction {
   id?: string;
@@ -7,6 +16,7 @@ export interface FinanceTransaction {
   category: string;
   description: string;
   behavior_date?: string;
+  scope?: CategoryScope;
   [key: string]: unknown;
 }
 
@@ -84,6 +94,7 @@ export interface BudgetSettings {
   savings_goals?: SavingsGoal[];
   asset_snapshots?: AssetSnapshot[];
   ai_settings?: Record<string, unknown>;
+  travel_mode?: TravelModeSettings;
   defaultNetWorthPeriod?: number | "All";
   defaultNetWorthBreakdownPeriod?: number | "All";
   [key: string]: unknown;
@@ -94,6 +105,11 @@ export interface FinanceDocument {
   incomes: FinanceTransaction[];
   budget_settings: BudgetSettings;
   categories: Record<TransactionType, string[]>;
+  travel_categories?: Record<TransactionType, string[]>;
+  category_snapshot?: {
+    directory: string;
+    owners: Record<TransactionType, Array<{ name: string; scope: CategoryScope; file_key: string }>>;
+  };
   [key: string]: unknown;
 }
 

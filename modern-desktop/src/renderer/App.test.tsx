@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultDocument } from "../shared/finance";
-import type { ConflictPreview, FinanceApi, FinanceDocument } from "../shared/types";
+import type { ConflictPreview, DataLoadResult, FinanceApi, FinanceDocument } from "../shared/types";
 import { App } from "./App";
 
 describe("App navigation", () => {
@@ -277,11 +277,115 @@ describe("App navigation", () => {
     });
 
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Category limits" }));
+    await user.click(await screen.findByRole("button", { name: "Categories" }));
     await user.click(screen.getByRole("button", { name: "Remove Food" }));
 
     expect((await screen.findByRole("status")).textContent).toContain("Cannot delete category");
     expect(screen.getByText("Food")).toBeTruthy();
+  });
+
+  it("shows recovery warnings instead of announcing a clean save", async () => {
+    const user = userEvent.setup();
+    const document = defaultDocument();
+    installBridge(document);
+    const warning = "Transaction recovery file needs review: finance-recovery-example.json";
+    vi.mocked(window.finance.saveDocument).mockImplementation(async (_previous, next) => ({
+      document: next, connection: { path: "data", isConnected: true }, warnings: [warning]
+    }));
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Categories" }));
+    await user.click(screen.getByRole("button", { name: "Recording mode: Home" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe(warning);
+  });
+
+  it("submits a correction with the owner snapshot the open editor showed", async () => {
+    const user = userEvent.setup();
+    const document = defaultDocument();
+    document.travel_categories = { Expense: ["Food"], Income: [] };
+    document.category_snapshot = {
+      directory: "data",
+      owners: { Expense: [{ name: "Food", scope: "home", file_key: "food" }, { name: "Food", scope: "travel", file_key: "travel-food-original" }], Income: [] }
+    };
+    document.expenses = [{ id: "food", date: new Date().toISOString().slice(0, 10), amount: 10, category: "Food", description: "Lunch" }];
+    installBridge(document);
+    let finish!: (result: DataLoadResult) => void;
+    const pending = new Promise<DataLoadResult>((resolve) => { finish = resolve; });
+    const save = vi.mocked(window.finance.saveDocument);
+    save.mockImplementationOnce(() => pending).mockRejectedValueOnce(new Error('Category "Food" changed.'));
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Categories" }));
+    await user.click(screen.getByRole("button", { name: "Recording mode: Home" }));
+    await user.click(screen.getByRole("button", { name: "Transactions" }));
+    await user.click(screen.getByRole("button", { name: "Edit transaction" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await user.selectOptions(dialog.getByLabelText("Transaction scope"), "travel");
+    await user.selectOptions(dialog.getByLabelText("Category"), "Food");
+
+    const refreshed = structuredClone(save.mock.calls[0][1]);
+    refreshed.category_snapshot!.owners.Expense[1].file_key = "travel-food-replacement";
+    finish({ document: refreshed, connection: { path: "data", isConnected: true } });
+    await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
+    await user.click(dialog.getByRole("button", { name: "Save changes" }));
+
+    expect(save.mock.calls[1][0].category_snapshot?.owners.Expense[1].file_key).toBe("travel-food-original");
+    expect(save.mock.calls[1][1].expenses[0]).toMatchObject({ id: "food", category: "Food", scope: "travel" });
+    expect((await screen.findByRole("status")).textContent).toContain('Category "Food" changed.');
+  });
+
+  it("keeps the Categories recording button, settings defaults and each view's scope independent", async () => {
+    const user = userEvent.setup();
+    const document = defaultDocument();
+    const date = new Date().toISOString().slice(0, 10);
+    document.travel_categories = { Expense: ["Food"], Income: [] };
+    document.expenses = [
+      { id: "home", date, amount: 10, category: "Food", description: "Home lunch" },
+      { id: "travel", date, amount: 20, category: "Food", description: "Travel lunch", scope: "travel" }
+    ];
+    installBridge(document);
+    const save = vi.mocked(window.finance.saveDocument);
+    save.mockImplementation(async (_previous, next) => ({ document: next, connection: { path: "data", isConnected: true } }));
+    render(<App />);
+    const dashboard = await screen.findByLabelText<HTMLSelectElement>("Dashboard activity scope");
+    expect(dashboard.value).toBe("all");
+    await user.selectOptions(dashboard, "travel");
+    expect(screen.getByText("Travel lunch")).toBeTruthy();
+    expect(screen.queryByText("Home lunch")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Recording mode:/ })).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Categories" }));
+    screen.getByRole("button", { name: "Recording mode: Home" }).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("button", { name: "Recording mode: Travel" })).toBeTruthy();
+    expect(save.mock.lastCall?.[1].budget_settings.travel_mode).toEqual({ recording_mode: "travel" });
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.selectOptions(screen.getByLabelText("Default recording mode"), "travel");
+    await user.selectOptions(screen.getByLabelText("Default recording mode"), "home");
+    await user.selectOptions(screen.getByLabelText("Default reporting scope"), "travel");
+    expect(save.mock.lastCall?.[1].budget_settings.travel_mode)
+      .toEqual({ recording_mode: "travel", default_recording_mode: "home", default_reporting_scope: "travel" });
+
+    await user.click(screen.getByRole("button", { name: "Reports" }));
+    const report = screen.getByLabelText<HTMLSelectElement>("Report scope");
+    expect(report.value).toBe("travel");
+    await user.selectOptions(report, "home");
+    await user.click(screen.getByRole("button", { name: "Transactions" }));
+    const ledger = screen.getByLabelText<HTMLSelectElement>("Transaction scope filter");
+    expect(ledger.value).toBe("travel");
+    await user.selectOptions(ledger, "all");
+    expect(screen.getByText("Home lunch")).toBeTruthy();
+    expect(screen.getByText("Travel lunch")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(ledger.value).toBe("travel");
+    expect(save).toHaveBeenCalledTimes(4);
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Reset recording mode to default" }));
+    expect(save.mock.lastCall?.[1].budget_settings.travel_mode?.recording_mode).toBe("home");
+    await user.click(screen.getByRole("button", { name: "Categories" }));
+    expect(screen.getByRole("button", { name: "Recording mode: Home" })).toBeTruthy();
   });
 
   it("opens the conflict notice, reviews differences, and requires confirmation before cleanup", async () => {

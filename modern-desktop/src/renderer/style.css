@@ -1047,6 +1047,7 @@ tbody tr:hover td {
 
 .short-form {
   grid-template-columns: 1fr auto;
+  align-items: end;
 }
 
 .check-row {
@@ -1140,6 +1141,10 @@ tbody tr:hover td {
   min-height: 72px;
   padding: 0.7rem 0.35rem;
   border-top: 1px solid var(--border);
+}
+
+.category-list-row {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .category-limit-row > div:first-child {

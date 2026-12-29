@@ -9,14 +9,15 @@ object FinanceAggregator {
         budgetSettings: JsonObject,
         endMonth: YearMonth = YearMonth.now(),
         monthsBack: Int = 1,
+        scope: ReportScope = ReportScope.All,
     ): InsightsSummary {
         val months = (monthsBack - 1 downTo 0).map { endMonth.minusMonths(it.toLong()).toString() }
         val monthSet = months.toSet()
         val expenses = transactions.filter {
-            it.type == TransactionType.Expense && it.date.take(7) in monthSet
+            scope.includes(it.scope) && it.type == TransactionType.Expense && it.date.take(7) in monthSet
         }
         val incomes = transactions.filter {
-            it.type == TransactionType.Income && it.date.take(7) in monthSet
+            scope.includes(it.scope) && it.type == TransactionType.Income && it.date.take(7) in monthSet
         }
 
         val expenseTotals = totalsByCategory(expenses)
@@ -28,7 +29,7 @@ object FinanceAggregator {
         var totalFixedCosts = 0.0
         var totalBaseIncome = 0.0
 
-        months.forEach { month ->
+        if (scope.includesRecurring) months.forEach { month ->
             BudgetMath.activeFixedCosts(settings, month).forEach { fixedCost ->
                 totalFixedCosts += fixedCost.amount
                 val category = "Fixed: ${fixedCost.description.ifBlank { "Untitled" }}"

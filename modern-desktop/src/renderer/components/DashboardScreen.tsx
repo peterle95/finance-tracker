@@ -1,4 +1,5 @@
 import { ArrowDownRight, ArrowUpRight, Plus, WalletCards } from "lucide-react";
+import { useState } from "react";
 import {
   categoryTotals,
   computeNetAvailableForSpending,
@@ -9,8 +10,9 @@ import {
 } from "../../shared/finance";
 import { DEFAULT_BEHAVIOR_SETTINGS, type DefaultBehaviorSettings } from "../../shared/behavior-settings";
 import { DEFAULT_RANGE_SETTINGS, type DefaultRangeSettings } from "../../shared/range-settings";
-import type { FinanceDocument, TransactionType } from "../../shared/types";
-import { Button, Card, EmptyState, Metric, PageHeader } from "./ui";
+import { categoryLabels, inScope, reportingDocument, scopeOf, travelMode } from "../../shared/travel-mode";
+import type { FinanceDocument, ReportingScope, TransactionType } from "../../shared/types";
+import { Button, Card, EmptyState, Metric, PageHeader, ScopeSelect } from "./ui";
 
 export function DashboardScreen({
   document,
@@ -26,6 +28,7 @@ export function DashboardScreen({
   onNavigate(page: string): void;
 }) {
   const month = currentMonth();
+  const [scope, setScope] = useState<ReportingScope>(() => travelMode(document.budget_settings).defaultReporting);
   const available = computeNetAvailableForSpending(document, month);
   const daily = dailyBudgetOverview(
     document,
@@ -38,9 +41,11 @@ export function DashboardScreen({
   const flexibleBalance = daily.remainingBudget;
   const currentNetWorth = netWorth(document);
   const recent = [...document.expenses, ...document.incomes]
+    .filter((transaction) => inScope(transaction, scope))
     .sort((first, second) => second.date.localeCompare(first.date))
     .slice(0, 6);
-  const categories = categoryTotals(document, "Expense", month, month, false).slice(0, 5);
+  const categories = categoryTotals(reportingDocument(document, scope), "Expense", month, month, false).slice(0, 5);
+  const labels = categoryLabels(document, scope, ["Expense", "Income"]);
   const topCategory = categories[0];
 
   return (
@@ -99,6 +104,7 @@ export function DashboardScreen({
             </div>
             <ArrowDownRight size={24} />
           </div>
+          <ScopeSelect label="Dashboard activity scope" value={scope} onChange={setScope} />
           {categories.length ? (
             <div className="rank-list">
               {categories.map((category) => (
@@ -126,14 +132,15 @@ export function DashboardScreen({
           <div className="transaction-list">
             {recent.map((transaction, index) => {
               const expense = document.expenses.includes(transaction);
+              const label = labels.label(transaction.category, scopeOf(transaction));
               return (
                 <div className="transaction-row" key={transaction.id ?? transaction.date + index}>
                   <div className={"transaction-icon " + (expense ? "expense" : "income")}>
                     {expense ? <ArrowDownRight size={17} /> : <ArrowUpRight size={17} />}
                   </div>
                   <div>
-                    <strong>{transaction.description || transaction.category}</strong>
-                    <span>{transaction.category} · {transaction.date}</span>
+                    <strong>{transaction.description || label}</strong>
+                    <span>{label} · {transaction.date}</span>
                   </div>
                   <strong className={expense ? "amount-expense" : "amount-income"}>
                     {expense ? "−" : "+"}{formatCurrency(transaction.amount)}

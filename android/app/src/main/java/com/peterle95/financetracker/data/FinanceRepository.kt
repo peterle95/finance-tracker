@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.peterle95.financetracker.domain.BudgetSettings
+import com.peterle95.financetracker.domain.CategoryOwner
+import com.peterle95.financetracker.domain.CategoryScope
 import com.peterle95.financetracker.domain.CategoryState
 import com.peterle95.financetracker.domain.FinanceTransaction
 import com.peterle95.financetracker.domain.FixedCost
@@ -13,6 +15,7 @@ import com.peterle95.financetracker.domain.IncomeSource
 import com.peterle95.financetracker.domain.Loan
 import com.peterle95.financetracker.domain.SavingsGoal
 import com.peterle95.financetracker.domain.TransactionType
+import com.peterle95.financetracker.domain.TravelMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
@@ -29,12 +32,18 @@ import kotlinx.serialization.json.JsonObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
+data class RecordingCatalog(
+    val directoryUri: String? = null,
+    val categories: CategoryState = CategoryState(),
+    val travelMode: TravelMode = TravelMode(),
+)
+
 class FinanceRepository(context: Context) {
     private val appContext = context.applicationContext
     private val contentResolver = appContext.contentResolver
     private val settingsDataStore = SettingsDataStore(appContext)
     private val mutex = sharedMutex
-    private val document = MutableStateFlow(FinanceDocument.empty())
+    private val document = MutableStateFlow<Pair<String?, FinanceDocument>>(null to FinanceDocument.empty())
     private val _syncStatus = MutableStateFlow(SyncedFileStatus(isLoading = true))
     private var store: FinanceDirectoryStore? = null
     private var storeUri: Uri? = null
@@ -42,10 +51,14 @@ class FinanceRepository(context: Context) {
     private var reloadRequest: Deferred<Unit>? = null
     private var refreshError: String? = null
 
-    val transactions: Flow<List<FinanceTransaction>> = document.map { it.transactions }
-    val categories: Flow<CategoryState> = document.map { it.categories }
-    val budgetSettings: Flow<JsonObject> = document.map { it.budgetSettings }
-    val budgetSettingsModel: Flow<BudgetSettings> = document.map { it.budgetSettingsModel }
+    val transactions: Flow<List<FinanceTransaction>> = document.map { it.second.transactions }
+    val categories: Flow<CategoryState> = document.map { it.second.categories }
+    val travelMode: Flow<TravelMode> = document.map { it.second.travelMode }
+    val recordingCatalog: Flow<RecordingCatalog> = document.map { (uri, loaded) ->
+        RecordingCatalog(uri, loaded.categories, loaded.travelMode)
+    }
+    val budgetSettings: Flow<JsonObject> = document.map { it.second.budgetSettings }
+    val budgetSettingsModel: Flow<BudgetSettings> = document.map { it.second.budgetSettingsModel }
     val syncStatus: Flow<SyncedFileStatus> = _syncStatus
 
     suspend fun loadConfiguredFileIfAny() {
@@ -124,7 +137,7 @@ class FinanceRepository(context: Context) {
         store = activeStore
         storeUri = uri
         refreshError = null
-        document.value = result.document
+        document.value = uri.toString() to result.document
         _syncStatus.value = previous.copy(
             uri = uri.toString(),
             fileName = displayName(uri),
@@ -140,30 +153,37 @@ class FinanceRepository(context: Context) {
         type: TransactionType,
         date: String,
         amount: Double,
-        category: String,
+        owner: CategoryOwner,
         description: String,
+        directoryUri: String,
+        transactionId: String,
         behaviorDate: String? = null,
-    ) = mutate {
-        it.addTransaction(type, date, amount, category, description, behaviorDate)
+        isRetry: Boolean = false,
+    ) = mutate(requiredDirectoryUri = directoryUri) {
+        it.addTransaction(type, date, amount, "", description, behaviorDate, transactionId, owner = owner, isRetry = isRetry)
     }
 
-    suspend fun deleteTransaction(exportId: String) = mutate { it.deleteTransaction(exportId) }
+    suspend fun deleteTransaction(exportId: String, sourceOwner: CategoryOwner?) =
+        mutate { it.deleteTransaction(exportId, sourceOwner) }
 
     suspend fun updateTransaction(
         exportId: String,
         type: TransactionType,
         date: String,
         amount: Double,
-        category: String,
+        owner: CategoryOwner,
+        sourceOwner: CategoryOwner?,
         description: String,
         behaviorDate: String?,
     ) = mutate {
-        it.updateTransaction(exportId, type, date, amount, category, description, behaviorDate)
+        it.updateTransaction(exportId, type, date, amount, "", description, behaviorDate, owner, sourceOwner)
     }
 
-    suspend fun setCategories(type: TransactionType, categories: List<String>) = mutate {
-        it.setCategories(type, categories)
+    suspend fun addCategory(type: TransactionType, scope: CategoryScope, name: String) = mutate {
+        it.addCategory(type, scope, name)
     }
+
+    suspend fun deleteCategory(owner: CategoryOwner) = mutate { it.deleteCategory(owner) }
 
     suspend fun updateBalances(bank: Double, wallet: Double, savings: Double, investments: Double) =
         mutateOwner(FileOwner.NetWorth) { latest ->
@@ -248,9 +268,15 @@ class FinanceRepository(context: Context) {
         it.mutateOwner(owner, transform)
     }
 
-    private suspend fun mutate(block: suspend (FinanceDirectoryStore) -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun mutate(
+        requiredDirectoryUri: String? = null,
+        block: suspend (FinanceDirectoryStore) -> Unit,
+    ) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val uri = requireConfiguredTreeUri()
+            require(requiredDirectoryUri == null || uri.toString() == requiredDirectoryUri) {
+                "This draft belongs to another synced directory. Discard it before recording here."
+            }
             val activeStore = store?.takeIf { storeUri == uri } ?: FinanceDirectoryStore(SafFinanceDirectory(contentResolver, uri))
             runCatching {
                 if (store !== activeStore) publishLoaded(uri, activeStore, loadStore(activeStore))
@@ -258,7 +284,7 @@ class FinanceRepository(context: Context) {
             }.onSuccess {
                 store = activeStore
                 storeUri = uri
-                document.value = activeStore.document.value
+                document.value = uri.toString() to activeStore.document.value
                 _syncStatus.value = _syncStatus.value.copy(
                     uri = uri.toString(),
                     fileName = displayName(uri),
