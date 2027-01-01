@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +57,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -424,6 +426,27 @@ fun Segments(
     val colors = MaterialTheme.colorScheme
     val compact = compactPage()
     val shape = RoundedCornerShape(9.dp)
+    val fitLabels = compact && labels.size == 4 && labels.any { it.length > 5 }
+    val horizontalPadding = when {
+        fitLabels -> 3.dp
+        compact -> 5.dp
+        else -> 7.dp
+    }
+    val labelStyle = MaterialTheme.typography.bodySmall.copy(
+        fontSize = if (compact) 12.48.sp else 13.34.sp,
+        lineHeight = if (compact) 14.98.sp else 16.01.sp,
+        fontWeight = FontWeight(610),
+    )
+    val weights = if (fitLabels) {
+        val measurer = rememberTextMeasurer()
+        with(LocalDensity.current) {
+            labels.mapIndexed { index, label ->
+                val textWidth = measurer.measure(label, style = labelStyle, maxLines = 1).size.width
+                val iconWidth = if (icons.getOrNull(index).isNullOrBlank()) 0f else 22.dp.toPx()
+                (textWidth + iconWidth + 2 * horizontalPadding.toPx()).coerceAtLeast(44.dp.toPx())
+            }
+        }
+    } else null
     FlowRow(
         modifier.fillMaxWidth().selectableGroup()
             .background(colors.surfaceVariant, ButtonShape).padding(4.dp),
@@ -434,7 +457,7 @@ fun Segments(
             val active = index == selected
             val color = if (active) colors.onSurface else colors.onSurfaceVariant
             Row(
-                Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
+                Modifier.weight(weights?.get(index) ?: 1f).defaultMinSize(minHeight = 36.dp)
                     .then(
                         if (active) Modifier
                             .dropShadow(shape, Shadow(radius = 3.dp, color = Color(0x11000000), offset = DpOffset(0.dp, 2.dp)))
@@ -444,7 +467,7 @@ fun Segments(
                     )
                     .clip(shape)
                     .selectable(selected = active, role = Role.Button, onClick = { onSelect(index) })
-                    .padding(horizontal = if (compact) 5.dp else 7.dp, vertical = 4.dp),
+                    .padding(horizontal = horizontalPadding, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -452,9 +475,7 @@ fun Segments(
                 Text(
                     label,
                     color = color,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = if (compact) 12.48.sp else 13.34.sp,
-                    lineHeight = if (compact) 14.98.sp else 16.01.sp,
+                    style = labelStyle,
                     fontWeight = FontWeight(if (active) 610 else 510),
                     textAlign = TextAlign.Center,
                 )
