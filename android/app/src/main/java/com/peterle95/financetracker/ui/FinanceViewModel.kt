@@ -354,26 +354,45 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun addLoan(borrower: String, amount: String, description: String, notes: String = "") {
+    fun addLoan(
+        borrower: String,
+        amount: String,
+        description: String,
+        notes: String = "",
+        date: String = LocalDate.now().toString(),
+        onResult: (Boolean) -> Unit = {},
+    ) {
         viewModelScope.launch {
             runCatching {
-                repository.addLoan(loanFromInput(borrower, amount, description, notes = notes))
+                repository.addLoan(loanFromInput(borrower, amount, description, date, notes))
             }.onSuccess {
+                onResult(true)
                 messages.emit("Loan recorded.")
             }.onFailure {
+                onResult(false)
                 messages.emit(it.message ?: "Could not record loan.")
             }
         }
     }
 
-    fun updateLoan(key: String, borrower: String, amount: String, description: String, date: String, notes: String) {
+    fun updateLoan(
+        key: String,
+        borrower: String,
+        amount: String,
+        description: String,
+        date: String,
+        notes: String,
+        onResult: (Boolean) -> Unit = {},
+    ) {
         viewModelScope.launch {
             runCatching {
                 require(key.isNotBlank()) { "Select a loan to update." }
                 repository.updateLoan(key, loanFromInput(borrower, amount, description, date, notes))
             }.onSuccess {
+                onResult(true)
                 messages.emit("Loan updated.")
             }.onFailure {
+                onResult(false)
                 messages.emit(it.message ?: "Could not update loan.")
             }
         }
@@ -556,6 +575,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         val trimmedBorrower = borrower.trim()
         require(trimmedBorrower.isNotBlank()) { "Borrower cannot be empty." }
         val parsedAmount = parseAmount(amount, "Loan amount")
+        require(parsedAmount.isFinite()) { "Loan amount must be a number." }
         require(parsedAmount != 0.0) { "Loan amount cannot be zero." }
         return Loan(
             amount = parsedAmount,

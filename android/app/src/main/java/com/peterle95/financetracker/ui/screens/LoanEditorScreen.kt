@@ -2,148 +2,155 @@ package com.peterle95.financetracker.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.peterle95.financetracker.domain.formatAmountField
 import com.peterle95.financetracker.domain.parseAmountText
 import com.peterle95.financetracker.domain.todayIsoDate
 import com.peterle95.financetracker.ui.FinanceViewModel
+import com.peterle95.financetracker.ui.components.ActionButton
+import com.peterle95.financetracker.ui.components.Caption
+import com.peterle95.financetracker.ui.components.DateField
+import com.peterle95.financetracker.ui.components.DialogActions
+import com.peterle95.financetracker.ui.components.FinanceDialog
+import com.peterle95.financetracker.ui.components.FinanceField
+import com.peterle95.financetracker.ui.components.IconTile
+import com.peterle95.financetracker.ui.components.PageHeading
+import com.peterle95.financetracker.ui.components.Panel
 import com.peterle95.financetracker.ui.components.money
+import com.peterle95.financetracker.ui.components.pageGap
+import com.peterle95.financetracker.ui.components.pagePadding
 import java.time.LocalDate
 import kotlin.math.abs
 
 @Composable
-fun LoanEditorScreen(
-    viewModel: FinanceViewModel,
-    loanKey: String,
-    onDone: () -> Unit,
-) {
+fun LoanEditorScreen(viewModel: FinanceViewModel, loanKey: String, onDone: () -> Unit) {
     val settings by viewModel.budgetSettingsModel.collectAsState()
-    val loan = settings.loans.firstOrNull { it.key == loanKey || it.id == loanKey }
+    val creating = loanKey.isEmpty()
+    val loan = if (creating) null else settings.loans.firstOrNull { it.key == loanKey || it.id == loanKey }
+    val done by rememberUpdatedState(onDone)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val focusManager = LocalFocusManager.current
+    var borrower by rememberSaveable(loanKey) { mutableStateOf(loan?.borrower.orEmpty()) }
+    var amount by rememberSaveable(loanKey) { mutableStateOf(loan?.let { formatAmountField(it.amount) }.orEmpty()) }
+    var date by rememberSaveable(loanKey) { mutableStateOf(loan?.date?.ifBlank { todayIsoDate() } ?: todayIsoDate()) }
+    var description by rememberSaveable(loanKey) { mutableStateOf(loan?.description.orEmpty()) }
+    var notes by rememberSaveable(loanKey) { mutableStateOf(loan?.notes.orEmpty()) }
+    var error by rememberSaveable(loanKey) { mutableStateOf<String?>(null) }
+    var confirmAmount by rememberSaveable(loanKey) { mutableStateOf(false) }
+    var saving by remember(loanKey) { mutableStateOf(false) }
 
-    if (loan == null) {
-        Text("Loan not found", modifier = Modifier.padding(16.dp))
-        return
+    fun persist() {
+        if (saving) return
+        confirmAmount = false
+        saving = true
+        val result: (Boolean) -> Unit = { success ->
+            saving = false
+            if (success && lifecycle.currentState == Lifecycle.State.RESUMED) done()
+        }
+        when {
+            creating -> viewModel.addLoan(borrower, amount, description, notes = notes, date = date, onResult = result)
+            loan != null -> viewModel.updateLoan(loan.key, borrower, amount, description, date, notes, onResult = result)
+            else -> saving = false
+        }
     }
 
-    var borrower by remember(loan.key) { mutableStateOf(loan.borrower) }
-    var amount by remember(loan.key) { mutableStateOf(formatAmountField(loan.amount)) }
-    var description by remember(loan.key) { mutableStateOf(loan.description) }
-    var notes by remember(loan.key) { mutableStateOf(loan.notes) }
-    var date by remember(loan.key) { mutableStateOf(loan.date.ifBlank { todayIsoDate() }) }
-    var error by remember(loan.key) { mutableStateOf<String?>(null) }
-    var showAmountConfirmation by remember(loan.key) { mutableStateOf(false) }
-
     fun save() {
-        val parsedAmount = parseAmountText(amount)
+        val parsed = parseAmountText(amount)
         error = when {
-            borrower.trim().isBlank() -> "Borrower cannot be empty."
-            parsedAmount == null -> "Amount must be a number."
-            parsedAmount == 0.0 -> "Amount cannot be zero."
-            runCatching { LocalDate.parse(date) }.isFailure -> "Date must use YYYY-MM-DD."
+            borrower.isBlank() -> "Borrower cannot be empty."
+            parsed == null || !parsed.isFinite() -> "Amount must be a number."
+            parsed == 0.0 -> "Amount cannot be zero."
+            runCatching { LocalDate.parse(date) }.isFailure -> "Enter a loan date."
             else -> null
         }
-        if (error != null || parsedAmount == null) {
-            return
-        }
-        showAmountConfirmation = abs(parsedAmount - loan.amount) > 0.000001
-        if (!showAmountConfirmation) {
-            viewModel.updateLoan(loan.key, borrower, amount, description, date, notes)
-            onDone()
+        if (error != null || parsed == null) return
+        focusManager.clearFocus()
+        if (loan != null && abs(parsed - loan.amount) > 0.000001) {
+            confirmAmount = true
+        } else {
+            persist()
         }
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(pagePadding()),
+        verticalArrangement = Arrangement.spacedBy(pageGap()),
     ) {
-        Text("Modify loan", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
-        Text("Update the borrower, amount, date, description, and notes.")
-        OutlinedTextField(
-            value = borrower,
-            onValueChange = { borrower = it },
-            label = { Text("Borrower") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = amount,
-            onValueChange = { amount = it },
-            label = { Text("Amount") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = date,
-            onValueChange = { date = it },
-            label = { Text("Date") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = description,
-            onValueChange = { description = it },
-            label = { Text("Description") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = notes,
-            onValueChange = { notes = it },
-            label = { Text("Notes") },
-            minLines = 7,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
-        Button(onClick = ::save, modifier = Modifier.fillMaxWidth()) {
-            Text("Done")
+        PageHeading(if (creating) "Add loan" else "Modify loan", "Budget · Money lent")
+        if (loan == null && !creating) {
+            Panel { Caption("Loan not found.") }
+            ActionButton("Cancel", onDone, Modifier.fillMaxWidth())
+            return@Column
+        }
+        if (loan != null) {
+            Panel {
+                BudgetEntry(
+                    title = loan.borrower.ifBlank { "Unnamed" },
+                    subtitle = listOf(
+                        if (loan.amount < 0) "Borrowed" else "Lent",
+                        budgetShortDate(loan.date),
+                    ).filter { it.isNotBlank() }.joinToString(" · "),
+                    amount = loan.amount,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                    leading = { IconTile("HandCoins") },
+                )
+            }
+        }
+        Panel {
+            Column(verticalArrangement = Arrangement.spacedBy(pageGap())) {
+                FinanceField(
+                    "Borrower", borrower, {
+                        if (it.length <= 60 || it.length < borrower.length) {
+                            borrower = it
+                            error = null
+                        }
+                    },
+                    enabled = !saving,
+                )
+                SignedAmountField("Amount (€)", amount, { amount = it; error = null }, enabled = !saving)
+                Caption("Use a negative amount for money you borrowed.")
+                DateField("Date", date, { date = it; error = null }, enabled = !saving)
+                FinanceField("Description", description, { description = it }, enabled = !saving)
+                FinanceField("Notes", notes, { notes = it }, placeholder = "Optional", enabled = !saving, singleLine = false)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ActionButton("Cancel", onDone, Modifier.weight(1f), enabled = !saving)
+            ActionButton("Done", ::save, Modifier.weight(1f), icon = "Check", primary = true, enabled = !saving)
         }
     }
-
-    if (showAmountConfirmation) {
+    if (confirmAmount && loan != null) {
         val newAmount = parseAmountText(amount) ?: loan.amount
         val difference = newAmount - loan.amount
-        AlertDialog(
-            onDismissRequest = { showAmountConfirmation = false },
-            title = { Text("Confirm amount change") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("The amount changes from ${money(loan.amount)} to ${money(newAmount)}.")
-                    Text("Difference: ${if (difference >= 0) "+" else "−"}${money(abs(difference))}")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.updateLoan(loan.key, borrower, amount, description, date, notes)
-                    showAmountConfirmation = false
-                    onDone()
-                }) {
-                    Text("Confirm and save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAmountConfirmation = false }) {
-                    Text("Back")
-                }
-            },
-        )
+        val dismiss = { confirmAmount = false }
+        FinanceDialog("Confirm amount change", dismiss) {
+            Column {
+                Caption("From ${money(loan.amount)} to ${money(newAmount)}")
+                Caption("Difference: ${if (difference >= 0) "+" else "−"}${money(abs(difference))}")
+            }
+            DialogActions("Confirm and save", dismiss, ::persist)
+        }
     }
 }
