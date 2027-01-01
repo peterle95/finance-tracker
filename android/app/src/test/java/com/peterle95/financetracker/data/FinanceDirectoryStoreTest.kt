@@ -209,6 +209,36 @@ class FinanceDirectoryStoreTest {
     }
 
     @Test
+    fun androidGoalArchivePreservesMigratedDesktopArchivesAndBalances() = runBlocking {
+        val directory = migratedDirectory()
+        val preferences = """
+            {"_extra":{"legacy_budget_settings":{"archived_savings_goals":[
+              {"name":"Desktop archive","target_amount":80,"allocated_amount":40,"archived_at":"2026-08-01"}
+            ]}}}
+        """.trimIndent()
+        val balances = """{"savings_balance":100}"""
+        directory.files["preferences.json"] = preferences
+        directory.files["net_worth.json"] = balances
+        directory.files["savings_goals.json"] =
+            """[{"name":"Android goal","target_amount":50,"allocated_amount":20,"created_date":"2026-01-01"}]"""
+        val store = FinanceDirectoryStore(directory)
+        val previous = store.reload().document
+        val goal = previous.budgetSettingsModel.savingsGoals.single()
+        directory.clearOperations()
+
+        store.mutateOwner(FileOwner.SavingsGoals) { FinanceJsonCodec.setSavingsGoalArchived(it, goal.key, true) }
+        val archived = store.reload().document
+        assertEquals(goal.copy(extraJson = JsonObject(mapOf("archived" to JsonPrimitive(true)))), archived.budgetSettingsModel.savingsGoals.single())
+        assertEquals(previous.budgetSettings["archived_savings_goals"], archived.budgetSettings["archived_savings_goals"])
+
+        store.mutateOwner(FileOwner.SavingsGoals) { FinanceJsonCodec.setSavingsGoalArchived(it, goal.key, false) }
+        assertEquals(goal, store.reload().document.budgetSettingsModel.savingsGoals.single())
+        assertEquals(listOf("savings_goals.json", "savings_goals.json"), directory.writes)
+        assertEquals(preferences, directory.files["preferences.json"])
+        assertEquals(balances, directory.files["net_worth.json"])
+    }
+
+    @Test
     fun syntheticLatencyProbe() = runBlocking {
         val directory = performanceDirectory()
         directory.delayMillis = System.getenv("FINANCE_TEST_IO_DELAY_MS")?.toLong() ?: 0L
