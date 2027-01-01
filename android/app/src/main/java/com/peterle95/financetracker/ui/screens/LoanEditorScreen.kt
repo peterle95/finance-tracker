@@ -12,18 +12,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import com.peterle95.financetracker.domain.formatAmountField
 import com.peterle95.financetracker.domain.parseAmountText
 import com.peterle95.financetracker.domain.todayIsoDate
@@ -41,6 +41,7 @@ import com.peterle95.financetracker.ui.components.money
 import com.peterle95.financetracker.ui.components.pageGap
 import com.peterle95.financetracker.ui.components.pagePadding
 import java.time.LocalDate
+import java.util.UUID
 import kotlin.math.abs
 
 @Composable
@@ -51,6 +52,7 @@ fun LoanEditorScreen(viewModel: FinanceViewModel, loanKey: String, onDone: () ->
     val done by rememberUpdatedState(onDone)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val focusManager = LocalFocusManager.current
+    val editorId = rememberSaveable(loanKey) { UUID.randomUUID().toString() }
     var borrower by rememberSaveable(loanKey) { mutableStateOf(loan?.borrower.orEmpty()) }
     var amount by rememberSaveable(loanKey) { mutableStateOf(loan?.let { formatAmountField(it.amount) }.orEmpty()) }
     var date by rememberSaveable(loanKey) { mutableStateOf(loan?.date?.ifBlank { todayIsoDate() } ?: todayIsoDate()) }
@@ -58,24 +60,26 @@ fun LoanEditorScreen(viewModel: FinanceViewModel, loanKey: String, onDone: () ->
     var notes by rememberSaveable(loanKey) { mutableStateOf(loan?.notes.orEmpty()) }
     var error by rememberSaveable(loanKey) { mutableStateOf<String?>(null) }
     var confirmAmount by rememberSaveable(loanKey) { mutableStateOf(false) }
-    var saving by remember(loanKey) { mutableStateOf(false) }
+    val saveState = viewModel.loanSave
+    val completed = saveState != null && saveState.editorId == editorId && !saveState.inProgress
+    val saving = saveState?.inProgress == true || completed
 
-    fun persist() {
-        if (saving) return
-        confirmAmount = false
-        saving = true
-        val result: (Boolean) -> Unit = { success ->
-            saving = false
-            if (success && lifecycle.currentState == Lifecycle.State.RESUMED) done()
-        }
-        when {
-            creating -> viewModel.addLoan(borrower, amount, description, notes = notes, date = date, onResult = result)
-            loan != null -> viewModel.updateLoan(loan.key, borrower, amount, description, date, notes, onResult = result)
-            else -> saving = false
+    LaunchedEffect(editorId, completed, lifecycle) {
+        if (completed) {
+            lifecycle.withResumed {
+                if (viewModel.consumeLoanSave(editorId)) done()
+            }
         }
     }
 
+    fun persist() {
+        if (saving || (!creating && loan == null)) return
+        confirmAmount = false
+        viewModel.saveLoan(editorId, loan?.key, borrower, amount, description, date, notes)
+    }
+
     fun save() {
+        if (saving) return
         val parsed = parseAmountText(amount)
         error = when {
             borrower.isBlank() -> "Borrower cannot be empty."
@@ -100,7 +104,7 @@ fun LoanEditorScreen(viewModel: FinanceViewModel, loanKey: String, onDone: () ->
         PageHeading(if (creating) "Add loan" else "Modify loan", "Budget · Money lent")
         if (loan == null && !creating) {
             Panel { Caption("Loan not found.") }
-            ActionButton("Cancel", onDone, Modifier.fillMaxWidth())
+            ActionButton("Cancel", onDone, Modifier.fillMaxWidth(), enabled = !saving)
             return@Column
         }
         if (loan != null) {

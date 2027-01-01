@@ -10,7 +10,9 @@ import androidx.lifecycle.viewModelScope
 import com.peterle95.financetracker.data.FinanceRepository
 import com.peterle95.financetracker.data.CategoryUnavailableException
 import com.peterle95.financetracker.data.RecordingCatalog
+import com.peterle95.financetracker.data.StaleBalancesException
 import com.peterle95.financetracker.data.SyncedFileStatus
+import com.peterle95.financetracker.domain.AssetBalances
 import com.peterle95.financetracker.domain.BudgetSettings
 import com.peterle95.financetracker.domain.CategoryState
 import com.peterle95.financetracker.domain.CategoryOwner
@@ -227,23 +229,16 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun updateBalances(
-        bank: String,
-        wallet: String,
-        savings: String,
-        investments: String,
-    ) {
+    fun updateBalances(expected: AssetBalances, updated: AssetBalances) {
+        if (expected == updated) return
         viewModelScope.launch {
             runCatching {
-                repository.updateBalances(
-                    bank = parseAmount(bank, "Bank account balance"),
-                    wallet = parseAmount(wallet, "Wallet balance"),
-                    savings = parseAmount(savings, "Savings balance"),
-                    investments = parseAmount(investments, "Investment balance"),
-                )
+                repository.updateBalances(expected, updated)
             }.onSuccess {
                 messages.emit("Balances updated.")
             }.onFailure {
+                if (it is CancellationException) throw it
+                if (it is StaleBalancesException) reloadFromSyncedFile(showMessage = false)
                 messages.emit(it.message ?: "Could not update balances.")
             }
         }
@@ -359,48 +354,46 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun addLoan(
-        borrower: String,
-        amount: String,
-        description: String,
-        notes: String = "",
-        date: String = LocalDate.now().toString(),
-        onResult: (Boolean) -> Unit = {},
-    ) {
-        viewModelScope.launch {
-            runCatching {
-                repository.addLoan(loanFromInput(borrower, amount, description, date, notes))
-            }.onSuccess {
-                onResult(true)
-                messages.emit("Loan recorded.")
-            }.onFailure {
-                onResult(false)
-                messages.emit(it.message ?: "Could not record loan.")
-            }
-        }
-    }
+    data class LoanSave(val editorId: String, val inProgress: Boolean)
 
-    fun updateLoan(
-        key: String,
+    var loanSave by mutableStateOf<LoanSave?>(null)
+        private set
+
+    fun saveLoan(
+        editorId: String,
+        key: String?,
         borrower: String,
         amount: String,
         description: String,
         date: String,
         notes: String,
-        onResult: (Boolean) -> Unit = {},
     ) {
+        if (loanSave?.inProgress == true || loanSave?.editorId == editorId) return
+        loanSave = LoanSave(editorId, inProgress = true)
         viewModelScope.launch {
             runCatching {
-                require(key.isNotBlank()) { "Select a loan to update." }
-                repository.updateLoan(key, loanFromInput(borrower, amount, description, date, notes))
+                val loan = loanFromInput(borrower, amount, description, date, notes)
+                if (key == null) {
+                    repository.addLoan(loan)
+                } else {
+                    require(key.isNotBlank()) { "Select a loan to update." }
+                    repository.updateLoan(key, loan)
+                }
             }.onSuccess {
-                onResult(true)
-                messages.emit("Loan updated.")
+                loanSave = LoanSave(editorId, inProgress = false)
+                messages.emit(if (key == null) "Loan recorded." else "Loan updated.")
             }.onFailure {
-                onResult(false)
-                messages.emit(it.message ?: "Could not update loan.")
+                loanSave = null
+                if (it is CancellationException) throw it
+                messages.emit(it.message ?: if (key == null) "Could not record loan." else "Could not update loan.")
             }
         }
+    }
+
+    fun consumeLoanSave(editorId: String): Boolean {
+        if (loanSave != LoanSave(editorId, inProgress = false)) return false
+        loanSave = null
+        return true
     }
 
     fun returnLoan(key: String) {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.peterle95.financetracker.domain.AssetBalances
 import com.peterle95.financetracker.domain.BudgetSettings
 import com.peterle95.financetracker.domain.CategoryOwner
 import com.peterle95.financetracker.domain.CategoryScope
@@ -37,6 +38,8 @@ data class RecordingCatalog(
     val categories: CategoryState = CategoryState(),
     val travelMode: TravelMode = TravelMode(),
 )
+
+internal class StaleBalancesException : IllegalStateException("Balances changed. Reopen the editor to see current values.")
 
 class FinanceRepository(context: Context) {
     private val appContext = context.applicationContext
@@ -185,16 +188,19 @@ class FinanceRepository(context: Context) {
 
     suspend fun deleteCategory(owner: CategoryOwner) = mutate { it.deleteCategory(owner) }
 
-    suspend fun updateBalances(bank: Double, wallet: Double, savings: Double, investments: Double) =
+    suspend fun updateBalances(expected: AssetBalances, updated: AssetBalances) =
         mutateOwner(FileOwner.NetWorth) { latest ->
+            val current = latest.budgetSettingsModel.balances
+            if (current != expected.copy(moneyLent = current.moneyLent, hasAnyBalanceField = current.hasAnyBalanceField)) {
+                throw StaleBalancesException()
+            }
             FinanceJsonCodec.updateBalances(
                 latest,
-                latest.budgetSettingsModel.balances.copy(
-                    bankAccount = bank,
-                    wallet = wallet,
-                    savings = savings,
-                    investments = investments,
-                    hasAnyBalanceField = true,
+                current.copy(
+                    bankAccount = updated.bankAccount,
+                    wallet = updated.wallet,
+                    savings = updated.savings,
+                    investments = updated.investments,
                 ),
             )
         }

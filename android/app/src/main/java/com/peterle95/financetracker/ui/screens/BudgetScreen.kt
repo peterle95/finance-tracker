@@ -394,30 +394,46 @@ private fun balanceRows(balances: AssetBalances): List<Pair<String, Double>> = l
 private fun BalancesDialog(
     balances: AssetBalances,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit,
+    onSave: (AssetBalances, AssetBalances) -> Unit,
 ) {
     val rows = balanceRows(balances)
-    var values by rememberSaveable { mutableStateOf(rows.map { formatAmountField(it.second) }.toTypedArray()) }
+    val baseline = rememberSaveable { rows.map { it.second }.toDoubleArray() }
+    val initialValues = baseline.map(::formatAmountField)
+    val stale = rows.indices.any { rows[it].second != baseline[it] }
+    var values by rememberSaveable { mutableStateOf(initialValues.toTypedArray()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     FinanceDialog("Account balances", onDismiss) {
         rows.forEachIndexed { index, (label, _) ->
             SignedAmountField("$label (€)", values[index], { value ->
                 values = values.copyOf().apply { this[index] = value }
                 error = null
-            })
+            }, enabled = !stale)
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        val message = if (stale) "Balances changed. Reopen the editor to see current values." else error
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         DialogActions("Save", onDismiss, {
-            val invalidIndex = values.indexOfFirst { parseAmountText(it)?.isFinite() != true }
-            if (invalidIndex != -1) {
+            val parsed = values.map(::parseAmountText)
+            val invalidIndex = parsed.indexOfFirst { it?.isFinite() != true }
+            if (invalidIndex >= 0) {
                 error = "${rows[invalidIndex].first} balance must be a number."
-            } else {
-                onSave(values[0], values[1], values[2], values[3])
+            } else if (!stale) {
+                val updated = DoubleArray(baseline.size) { index ->
+                    val value = requireNotNull(parsed[index])
+                    if (value == parseAmountText(initialValues[index])) baseline[index] else value
+                }
+                onSave(accountBalances(baseline), accountBalances(updated))
                 onDismiss()
             }
-        })
+        }, enabled = !stale)
     }
 }
+
+private fun accountBalances(values: DoubleArray) = AssetBalances(
+    bankAccount = values[0],
+    wallet = values[1],
+    savings = values[2],
+    investments = values[3],
+)
 
 @Composable
 private fun SavingsDialog(value: Double, onDismiss: () -> Unit, onSave: (String) -> Unit) {
@@ -512,11 +528,23 @@ private fun RecurringEditor(
     var end by rememberSaveable(entry?.key) { mutableStateOf(entry?.end.orEmpty()) }
     var error by rememberSaveable(entry?.key) { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable(entry?.key) { mutableStateOf(false) }
+    var archiveDate by rememberSaveable(entry?.key) { mutableStateOf<String?>(null) }
+    val confirmedEnd = archiveDate
     if (confirmDelete && entry != null) {
         val back = { confirmDelete = false }
         FinanceDialog("Delete $label?", back) {
             Caption(entry.name)
             DialogActions("Delete", back, { onDelete(entry.key); onDismiss() })
+        }
+    } else if (confirmedEnd != null && entry != null) {
+        val back = { archiveDate = null }
+        FinanceDialog("Archive $label?", back) {
+            Caption(entry.name)
+            Caption(
+                "Last active day: ${LocalDate.parse(confirmedEnd).format(fullBudgetDate)}. " +
+                    "This $label will no longer count in later months, even when viewing past budgets.",
+            )
+            DialogActions("Archive", back, { onArchive(entry.key, confirmedEnd); onDismiss() })
         }
     } else {
         FinanceDialog(if (entry == null) "Add $label" else "Edit $label", onDismiss) {
@@ -525,8 +553,16 @@ private fun RecurringEditor(
             DateField("Start", start, { start = it; error = null })
             DateField("End (optional)", end, { end = it; error = null })
             if (entry != null) {
+                val monthEnd = month.atEndOfMonth()
+                val existingEnd = runCatching { LocalDate.parse(entry.end) }.getOrNull()
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionButton("Archive", { onArchive(entry.key, month.atEndOfMonth().toString()); onDismiss() }, Modifier.weight(1f), icon = "Archive")
+                    ActionButton(
+                        "Archive",
+                        { archiveDate = monthEnd.toString() },
+                        Modifier.weight(1f),
+                        icon = "Archive",
+                        enabled = existingEnd == null || existingEnd > monthEnd,
+                    )
                     ActionButton("Delete", { confirmDelete = true }, Modifier.weight(1f), icon = "Trash2", destructive = true)
                 }
             }
