@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -106,6 +107,7 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = DarkActive,
 )
 
+@OptIn(ExperimentalTextApi::class)
 private val DmSans = FontFamily(
     listOf(400, 430, 500, 510, 515, 520, 540, 550, 560, 570, 580, 590, 600, 610, 620, 630, 660, 680, 700).map {
         Font(
