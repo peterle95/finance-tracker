@@ -1,5 +1,6 @@
 package com.peterle95.financetracker.domain
 
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -78,13 +79,46 @@ object SavingsGoals {
     }
 
     fun distributableSavings(settings: BudgetSettings): Double =
-        (settings.balances.savings - settings.savingsGoals.filter { it.isArchived }.sumOf { it.allocatedAmount })
-            .coerceAtLeast(0.0)
+        minOf(
+            freeSavings(settings),
+            settings.savingsGoals.filter { it.canReceiveSavings() }.sumOf { it.remainingAmount() },
+        ).toDouble()
+
+    fun distributeUnallocated(settings: BudgetSettings): BudgetSettings {
+        var available = freeSavings(settings)
+        if (available.signum() == 0) return settings
+        val updated = settings.savingsGoals.toMutableList()
+        val active = settings.savingsGoals.withIndex()
+            .filter { it.value.canReceiveSavings() }
+            .sortedBy { priorityOrder(it.value.priority) }
+        for ((index, goal) in active) {
+            if (available.signum() == 0) break
+            val remaining = goal.remainingAmount()
+            val amount = minOf(remaining, available)
+            val allocated = (goal.allocatedAmount.toBigDecimal() + amount).toDouble()
+            if (allocated == goal.allocatedAmount) continue
+            available -= amount
+            updated[index] = goal.copy(
+                allocatedAmount = allocated,
+                completionDate = if (allocated >= goal.targetAmount) todayIsoDate() else null,
+                extraJson = JsonObject(goal.extraJson - "monthly_allocation"),
+            )
+        }
+        return settings.copy(savingsGoals = updated)
+    }
+
+    private fun freeSavings(settings: BudgetSettings): BigDecimal =
+        (settings.balances.savings.toBigDecimal() - settings.savingsGoals.sumOf { it.allocatedAmount.toBigDecimal() })
+            .max(BigDecimal.ZERO)
+
+    private fun SavingsGoal.canReceiveSavings(): Boolean = !isArchived && allocatedAmount < targetAmount
+
+    private fun SavingsGoal.remainingAmount(): BigDecimal = targetAmount.toBigDecimal() - allocatedAmount.toBigDecimal()
 
     fun autoDistribute(settings: BudgetSettings): BudgetSettings {
         val goals = settings.savingsGoals.filterNot { it.isArchived }
         require(goals.isNotEmpty()) { "No goals to distribute savings to." }
-        var remainingSavings = distributableSavings(settings)
+        var remainingSavings = settings.balances.savings - settings.savingsGoals.filter { it.isArchived }.sumOf { it.allocatedAmount }
         require(remainingSavings > 0.0) { "No savings available to distribute." }
         val activeGoals = goals
             .map {

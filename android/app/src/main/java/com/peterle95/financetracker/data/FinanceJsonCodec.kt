@@ -410,6 +410,13 @@ object FinanceJsonCodec {
             SavingsGoals.autoDistribute(settings)
         }
 
+    fun distributeUnallocatedSavings(document: FinanceDocument): FinanceDocument =
+        updateBudgetSettings(document) { settings ->
+            SavingsGoals.distributeUnallocated(settings).also {
+                require(it != settings) { "No available savings or open targets." }
+            }
+        }
+
     fun recordAssetSnapshot(document: FinanceDocument, date: String, note: String): FinanceDocument =
         updateBudgetSettings(document) { settings ->
             NetWorthMath.recordAssetSnapshot(settings, date, note)

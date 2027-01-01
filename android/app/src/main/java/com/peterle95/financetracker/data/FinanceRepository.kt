@@ -266,7 +266,7 @@ class FinanceRepository(context: Context) {
         FinanceJsonCodec.deleteSavingsGoal(it, key)
     }
     suspend fun autoDistributeSavings() = mutateOwner(FileOwner.SavingsGoals) {
-        FinanceJsonCodec.autoDistributeSavings(it)
+        FinanceJsonCodec.distributeUnallocatedSavings(it)
     }
 
     suspend fun recordAssetSnapshot(date: String, note: String) = mutateOwner(FileOwner.NetWorth) {

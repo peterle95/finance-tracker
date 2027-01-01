@@ -3,6 +3,7 @@ package com.peterle95.financetracker.ui.screens
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -24,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -36,6 +39,7 @@ import com.peterle95.financetracker.domain.SavingsGoalsSummary
 import com.peterle95.financetracker.domain.formatAmountField
 import com.peterle95.financetracker.domain.parseAmountText
 import com.peterle95.financetracker.ui.FinanceViewModel
+import com.peterle95.financetracker.ui.GoalSaveState
 import com.peterle95.financetracker.ui.components.ActionButton
 import com.peterle95.financetracker.ui.components.Badge
 import com.peterle95.financetracker.ui.components.Caption
@@ -56,15 +60,22 @@ import com.peterle95.financetracker.ui.components.TextAction
 import com.peterle95.financetracker.ui.components.ValueRow
 import com.peterle95.financetracker.ui.components.money
 import com.peterle95.financetracker.ui.components.pageGap
+import com.peterle95.financetracker.ui.components.pagePad
 import com.peterle95.financetracker.ui.components.pagePadding
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.serialization.json.JsonPrimitive
 
 private val goalFilters = listOf("All", "Active", "Completed", "Archived")
 private val goalPriorities = listOf("High", "Medium", "Low")
 private val goalDateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+private val goalGlyphs = listOf(
+    "Shield" to Regex("""\b(emergenc(?:y|ies)|rainy day|cash buffer)\b""", RegexOption.IGNORE_CASE),
+    "Plane" to Regex("""\b(trips?|travel|vacations?|holidays?|flights?)\b""", RegexOption.IGNORE_CASE),
+    "Laptop" to Regex("""\b(laptops?|computers?|tablets?)\b""", RegexOption.IGNORE_CASE),
+)
 
 private enum class GoalDialog { Add, Edit, Allocate, Delete, Distribute, Report }
 
@@ -73,12 +84,15 @@ fun SavingsGoalsScreen(viewModel: FinanceViewModel) {
     val settings by viewModel.budgetSettingsModel.collectAsState()
     val goals = remember(settings.savingsGoals) { SavingsGoals.sortedGoals(settings.savingsGoals) }
     val summary = remember(settings) { SavingsGoals.summary(settings) }
-    val toDistribute = minOf(SavingsGoals.distributableSavings(settings), summary.totalTarget)
+    val toDistribute = remember(settings) { SavingsGoals.distributableSavings(settings) }
     val context = LocalContext.current
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var dialog by rememberSaveable { mutableStateOf<GoalDialog?>(null) }
     var goalKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var submitting by remember { mutableStateOf(false) }
+    var pendingSaveId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val goalSave = viewModel.goalSave
+    val submittedId = pendingSaveId
+    val submitting = submittedId != null || goalSave?.state == GoalSaveState.Saving
     val selected = goals.firstOrNull { it.key == goalKey }
     val listed = goals.filter {
         when (filter) {
@@ -90,22 +104,25 @@ fun SavingsGoalsScreen(viewModel: FinanceViewModel) {
     }
 
     fun close() {
-        if (!submitting) {
+        if (pendingSaveId == null && viewModel.goalSave?.state != GoalSaveState.Saving) {
             dialog = null
             goalKey = null
         }
     }
 
-    fun submit(resetFilter: Boolean = false, change: ((Boolean) -> Unit) -> Unit) {
-        if (submitting) return
-        submitting = true
-        change { success ->
-            submitting = false
-            if (success) {
-                if (resetFilter) filter = 0
-                close()
-            }
+    fun submit(save: () -> Long?) {
+        if (pendingSaveId == null) pendingSaveId = save()
+    }
+
+    LaunchedEffect(goalSave, submittedId) {
+        if (submittedId == null || pendingSaveId != submittedId) return@LaunchedEffect
+        val state = goalSave?.takeIf { it.id == submittedId }?.state
+        if (state == GoalSaveState.Succeeded) {
+            if (dialog == GoalDialog.Add || dialog == GoalDialog.Edit) filter = 0
+            dialog = null
+            goalKey = null
         }
+        if (state != GoalSaveState.Saving) pendingSaveId = null
     }
 
     LazyColumn(
@@ -159,17 +176,17 @@ fun SavingsGoalsScreen(viewModel: FinanceViewModel) {
                     submitting = submitting,
                     onDismiss = ::close,
                     onSave = { name, description, amount, priority, date ->
-                        submit(resetFilter = true) { result ->
+                        submit {
                             if (selected == null) {
-                                viewModel.addSavingsGoal(name, description, amount, priority, date, result)
+                                viewModel.addSavingsGoal(name, description, amount, priority, date)
                             } else {
-                                viewModel.updateSavingsGoal(selected.key, name, description, amount, priority, date, result)
+                                viewModel.updateSavingsGoal(selected.key, name, description, amount, priority, date)
                             }
                         }
                     },
                     onArchive = {
                         if (selected != null) {
-                            submit(resetFilter = true) { viewModel.setSavingsGoalArchived(selected.key, !selected.isArchived, it) }
+                            submit { viewModel.setSavingsGoalArchived(selected.key, !selected.isArchived) }
                         }
                     },
                     onDelete = { dialog = GoalDialog.Delete },
@@ -181,19 +198,19 @@ fun SavingsGoalsScreen(viewModel: FinanceViewModel) {
                     available = SavingsGoals.availableForGoal(settings, selected.key),
                     submitting = submitting,
                     onDismiss = ::close,
-                    onSave = { amount -> submit { viewModel.allocateSavingsGoal(selected.key, amount, it) } },
+                    onSave = { amount -> submit { viewModel.allocateSavingsGoal(selected.key, amount) } },
                 )
             }
             GoalDialog.Delete -> if (selected != null) {
                 FinanceDialog("Delete goal?", ::close) {
                     Caption("${selected.name} · ${money(selected.allocatedAmount)} will be unallocated.")
-                    DialogActions("Delete", ::close, { submit { viewModel.deleteSavingsGoal(selected.key, it) } }, !submitting)
+                    DialogActions("Delete", ::close, { submit { viewModel.deleteSavingsGoal(selected.key) } }, !submitting)
                 }
             }
             GoalDialog.Distribute -> {
                 FinanceDialog("Auto-distribute savings?", ::close) {
-                    Caption("Distribute ${money(toDistribute)} across goals, starting with the highest priority. Existing allocations may change.")
-                    DialogActions("Distribute", ::close, { submit { viewModel.autoDistributeSavings(it) } }, !submitting && toDistribute > 0)
+                    Caption("Allocate ${money(toDistribute)} to active goals, starting with the highest priority.")
+                    DialogActions("Distribute", ::close, { submit(viewModel::autoDistributeSavings) }, !submitting && toDistribute > 0)
                 }
             }
             GoalDialog.Report -> SavingsReport(summary, goals, ::close) {
@@ -245,52 +262,70 @@ private fun SavingsGoalCard(goal: SavingsGoal, onEdit: () -> Unit, onAllocate: (
         runCatching { LocalDate.parse(date).format(goalDateFormat) }.getOrDefault(date)
     }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Panel {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 54.dp),
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconTile("Target")
-            Column(Modifier.weight(1f)) {
-                Text(goal.name, style = MaterialTheme.typography.titleLarge)
-                Caption(
-                    when {
-                        progress.isComplete -> "Goal achieved"
-                        deadline != null -> "By $deadline"
-                        else -> "No deadline"
-                    },
-                )
+    val padding = pagePad()
+    Panel(padding = 0.dp) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = padding).padding(top = padding, bottom = padding - 8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (padding < 16.dp) 7.dp else 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconTile(goal.tileGlyph())
+                Column(Modifier.weight(1f)) {
+                    Text(goal.name, style = MaterialTheme.typography.titleLarge)
+                    Caption(
+                        when {
+                            progress.isComplete -> "Goal achieved"
+                            deadline != null -> "By $deadline"
+                            else -> "No deadline"
+                        },
+                    )
+                }
+                GlyphButton("Pencil", "Edit goal", onEdit)
             }
-            GlyphButton("Pencil", "Edit goal", onEdit)
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                buildAnnotatedString {
-                    append(money(goal.allocatedAmount))
-                    withStyle(SpanStyle(color = muted)) {
-                        append(" / ${money(goal.targetAmount)}")
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Badge("$percent%", tone = if (progress.isComplete) 1 else 0)
-        }
-        ProgressTrack((percent / 100f).coerceIn(0f, 1f))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Badge("${goal.priority} priority", icon = "Flag")
-            TextAction("Allocate savings", onAllocate, icon = "ChevronRight")
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    buildAnnotatedString {
+                        append(money(goal.allocatedAmount))
+                        withStyle(SpanStyle(color = muted)) {
+                            append(" / ${money(goal.targetAmount)}")
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Badge("$percent%", tone = if (progress.isComplete) 1 else 0)
+            }
+            Box(Modifier.layout { measurable, constraints ->
+                val track = measurable.measure(constraints)
+                layout(track.width, (track.height - 8.dp.roundToPx()).coerceAtLeast(0)) {
+                    track.placeRelative(0, 0)
+                }
+            }) {
+                ProgressTrack((percent / 100f).coerceIn(0f, 1f))
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Badge("${goal.priority} priority", icon = "Flag")
+                TextAction("Allocate savings", onAllocate, icon = "ChevronRight")
+            }
         }
     }
+}
+
+private fun SavingsGoal.tileGlyph(): String {
+    val symbol = (extraJson["symbol"] as? JsonPrimitive)?.content
+    return symbol?.takeIf { it == "Target" || goalGlyphs.any { (glyph) -> glyph == it } }
+        ?: goalGlyphs.firstOrNull { (_, pattern) -> pattern.containsMatchIn(name) }?.first
+        ?: goalGlyphs.firstOrNull { (_, pattern) -> pattern.containsMatchIn(description) }?.first
+        ?: "Target"
 }
 
 @Composable

@@ -41,6 +41,10 @@ import kotlinx.serialization.json.buildJsonObject
 import java.time.LocalDate
 import java.time.YearMonth
 
+internal enum class GoalSaveState { Saving, Succeeded, Failed }
+
+internal data class GoalSave(val id: Long, val state: GoalSaveState)
+
 class FinanceViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = FinanceRepository(application)
 
@@ -413,17 +417,17 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    internal var goalSave by mutableStateOf<GoalSave?>(null)
+        private set
+
     fun addSavingsGoal(
         name: String,
         description: String,
         targetAmount: String,
         priority: String,
         targetDate: String,
-        onResult: (Boolean) -> Unit = {},
-    ) {
-        saveGoalChange("Goal added.", "Could not add goal.", onResult) {
-            repository.addSavingsGoal(savingsGoalFromInput(name, description, targetAmount, priority, targetDate))
-        }
+    ): Long? = saveGoalChange("Goal added.", "Could not add goal.") {
+        repository.addSavingsGoal(savingsGoalFromInput(name, description, targetAmount, priority, targetDate))
     }
 
     fun updateSavingsGoal(
@@ -433,56 +437,52 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         targetAmount: String,
         priority: String,
         targetDate: String,
-        onResult: (Boolean) -> Unit = {},
-    ) {
-        saveGoalChange("Goal updated.", "Could not update goal.", onResult) {
-            require(key.isNotBlank()) { "Select a goal to update." }
-            repository.updateSavingsGoal(
-                key = key,
-                goal = savingsGoalFromInput(name, description, targetAmount, priority, targetDate),
-            )
-        }
+    ): Long? = saveGoalChange("Goal updated.", "Could not update goal.") {
+        require(key.isNotBlank()) { "Select a goal to update." }
+        repository.updateSavingsGoal(
+            key = key,
+            goal = savingsGoalFromInput(name, description, targetAmount, priority, targetDate),
+        )
     }
 
-    fun allocateSavingsGoal(key: String, amount: String, onResult: (Boolean) -> Unit = {}) {
-        saveGoalChange("Goal allocation updated.", "Could not allocate savings.", onResult) {
+    fun allocateSavingsGoal(key: String, amount: String): Long? =
+        saveGoalChange("Goal allocation updated.", "Could not allocate savings.") {
             require(key.isNotBlank()) { "Select a goal to allocate savings." }
             repository.allocateSavingsGoal(key, parseAmount(amount, "Allocation"))
         }
-    }
 
-    fun setSavingsGoalArchived(key: String, archived: Boolean, onResult: (Boolean) -> Unit = {}) {
-        saveGoalChange(if (archived) "Goal archived." else "Goal restored.", "Could not change goal status.", onResult) {
+    fun setSavingsGoalArchived(key: String, archived: Boolean): Long? =
+        saveGoalChange(if (archived) "Goal archived." else "Goal restored.", "Could not change goal status.") {
             repository.setSavingsGoalArchived(key, archived)
         }
-    }
 
-    fun deleteSavingsGoal(key: String, onResult: (Boolean) -> Unit = {}) {
-        saveGoalChange("Goal deleted.", "Could not delete goal.", onResult) {
+    fun deleteSavingsGoal(key: String): Long? =
+        saveGoalChange("Goal deleted.", "Could not delete goal.") {
             require(key.isNotBlank()) { "Select a goal to delete." }
             repository.deleteSavingsGoal(key)
         }
-    }
 
-    fun autoDistributeSavings(onResult: (Boolean) -> Unit = {}) {
-        saveGoalChange("Savings distributed across goals.", "Could not distribute savings.", onResult) {
+    fun autoDistributeSavings(): Long? =
+        saveGoalChange("Savings distributed across goals.", "Could not distribute savings.") {
             repository.autoDistributeSavings()
         }
-    }
 
     private fun saveGoalChange(
         success: String,
         failure: String,
-        onResult: (Boolean) -> Unit,
         change: suspend () -> Unit,
-    ) {
+    ): Long? {
+        if (goalSave?.state == GoalSaveState.Saving) return null
+        val id = (goalSave?.id ?: 0L) + 1
+        goalSave = GoalSave(id, GoalSaveState.Saving)
         viewModelScope.launch {
             val result = runCatching { change() }
             val error = result.exceptionOrNull()
+            goalSave = GoalSave(id, if (error == null) GoalSaveState.Succeeded else GoalSaveState.Failed)
             if (error is CancellationException) throw error
-            onResult(result.isSuccess)
             messages.emit(if (error == null) success else error.message ?: failure)
         }
+        return id
     }
 
     fun recordAssetSnapshot(date: String, note: String) {
