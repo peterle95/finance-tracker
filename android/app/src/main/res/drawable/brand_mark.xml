@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="40dp"
+    android:viewportWidth="40" android:viewportHeight="40">
+    <path android:fillColor="@color/brand_mark_gradient" android:fillType="evenOdd"
+        android:pathData="M20 5C25-2 32 1 32 8C39 8 42 15 35 20C42 25 39 32 32 32C32 39 25 42 20 35C15 42 8 39 8 32C1 32-2 25 5 20C-2 15 1 8 8 8C8 1 15-2 20 5ZM20 10Q19 19 10 20Q19 21 20 30Q21 21 30 20Q21 19 20 10Z" />
+</vector>
