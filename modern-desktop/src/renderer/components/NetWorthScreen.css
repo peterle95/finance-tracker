@@ -1,0 +1,465 @@
+.ledger-net-worth {
+  --nw-gray-1: #b6b6b6;
+  --nw-gray-2: #cdcdcd;
+  --nw-gray-3: #dadada;
+  --nw-gray-4: #e4e4e4;
+  --nw-gray-5: #efefef;
+}
+
+:root[data-theme="dark"] .ledger-net-worth {
+  --nw-gray-1: #a0a0a0;
+  --nw-gray-2: #8b8b8b;
+  --nw-gray-3: #737373;
+  --nw-gray-4: #616161;
+  --nw-gray-5: #555;
+}
+
+.ledger-net-worth .ledger-nw-metric {
+  display: grid;
+  align-content: space-between;
+  gap: 1.15em;
+  min-block-size: clamp(126px, 11.1cqi, 174px);
+}
+
+.ledger-net-worth .ledger-nw-metric-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .35em;
+}
+
+.ledger-net-worth .ledger-nw-metric-top .ledger-label {
+  margin: 0;
+}
+
+.ledger-net-worth .ledger-nw-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: .22em;
+  border-radius: .32rem;
+  padding: .24em .44em;
+  color: var(--green);
+  background: var(--mint);
+  font-size: .835em;
+  font-weight: 530;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-net-worth .ledger-nw-trend[data-negative="true"] {
+  color: var(--red);
+  background: var(--rose);
+}
+
+.ledger-net-worth .ledger-nw-value {
+  display: block;
+  font-size: clamp(1.35rem, 2.23cqi, 2.1rem);
+  font-weight: 610;
+  letter-spacing: -.037em;
+  line-height: 1.24;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ledger-net-worth .ledger-nw-value[data-negative="true"],
+.ledger-net-worth .ledger-nw-liability strong,
+.ledger-net-worth .ledger-nw-row-meta small[data-tone="down"] {
+  color: var(--red);
+}
+
+.ledger-net-worth .ledger-nw-metric-detail,
+.ledger-net-worth .ledger-nw-row-meta small,
+.ledger-net-worth .ledger-nw-liability small {
+  display: block;
+  color: var(--soft);
+  font-size: .84em;
+}
+
+.ledger-net-worth .ledger-nw-charts {
+  grid-template-columns: minmax(0, 1.83fr) minmax(365px, 1fr);
+}
+
+.ledger-net-worth .ledger-nw-chart-card {
+  display: flex;
+  flex-direction: column;
+  min-block-size: clamp(309px, 25cqi, 400px);
+}
+
+.ledger-net-worth .ledger-nw-chart-card .ledger-heading,
+.ledger-net-worth .ledger-nw-lower .ledger-heading {
+  min-block-size: 2.16em;
+}
+
+.ledger-net-worth select.ledger-nw-period {
+  inline-size: auto;
+  min-block-size: 2em;
+  max-inline-size: 100%;
+  padding: .22em .55em;
+  background: var(--chip);
+  border-color: var(--line);
+  border-radius: .62rem;
+  font-size: .9em;
+}
+
+.ledger-net-worth .ledger-nw-plot {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  block-size: clamp(11.25rem, 18cqi, 15rem);
+  min-block-size: 11.25rem;
+  margin-block: .92em .4em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-net-worth .ledger-nw-chart-surface {
+  position: absolute;
+  inset: 0;
+}
+
+.ledger-net-worth .ledger-nw-changes .ledger-nw-plot {
+  min-block-size: 12.5rem;
+}
+
+.ledger-net-worth .ledger-nw-tip {
+  width: max-content;
+  max-inline-size: min(15rem, 50cqi);
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: var(--paper);
+  padding: .42em .68em;
+  box-shadow: var(--ledger-shadow);
+  color: var(--soft);
+  font-size: .86em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ledger-net-worth .ledger-nw-tip strong,
+.ledger-net-worth .ledger-nw-tip b {
+  color: var(--ink);
+  font-weight: 590;
+}
+
+.ledger-net-worth .ledger-nw-tip-row,
+.ledger-net-worth .ledger-nw-tip-row span,
+.ledger-net-worth .ledger-nw-allocation-key span {
+  display: flex;
+  align-items: center;
+  gap: .37em;
+}
+
+.ledger-net-worth .ledger-nw-tip-row {
+  justify-content: space-between;
+  gap: .75em;
+  padding-block-start: .2em;
+}
+
+.ledger-net-worth .ledger-nw-series-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .21em .45em;
+}
+
+.ledger-net-worth .ledger-nw-series-key,
+.ledger-net-worth .ledger-nw-allocation-key {
+  border: 0;
+  border-radius: .48rem;
+  background: transparent;
+  text-align: start;
+}
+
+.ledger-net-worth .ledger-nw-series-key {
+  display: inline-flex;
+  align-items: center;
+  gap: .34em;
+  min-block-size: 24px;
+  padding: .24em .4em;
+  color: var(--soft);
+  font-size: .84em;
+}
+
+.ledger-net-worth .ledger-nw-series-key:is(:hover, [aria-pressed="true"]),
+.ledger-net-worth .ledger-nw-allocation-key:hover {
+  color: var(--ink);
+  background: var(--chip);
+}
+
+.ledger-net-worth .ledger-nw-swatch {
+  flex: none;
+  inline-size: .3em;
+  block-size: .88em;
+  border-radius: .15em;
+}
+
+.ledger-net-worth .ledger-nw-allocation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6.6rem, 35%);
+  align-items: center;
+  flex: 1;
+  gap: clamp(.55rem, 1.55cqi, 1.6rem);
+  padding-block: .55em .45em;
+}
+
+.ledger-net-worth .ledger-nw-donut {
+  position: relative;
+  inline-size: 100%;
+  max-inline-size: 235px;
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.ledger-net-worth .ledger-nw-donut-center {
+  position: absolute;
+  inset: 25% 19%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  line-height: 1.28;
+  text-align: center;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+
+.ledger-net-worth .ledger-nw-donut-center small {
+  color: var(--soft);
+  font-size: .76em;
+}
+
+.ledger-net-worth .ledger-nw-donut-center strong,
+.ledger-net-worth .ledger-nw-allocation-key strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 570;
+}
+
+.ledger-net-worth .ledger-nw-asset-tip {
+  position: absolute;
+  inset-block-start: 60%;
+  inset-inline-end: 0;
+  pointer-events: none;
+}
+
+.ledger-net-worth .ledger-nw-donut:has(.ledger-nw-keyboard-tip) .ledger-nw-asset-tip {
+  visibility: hidden;
+}
+
+.ledger-net-worth .ledger-nw-donut:not(:has(.ledger-nw-keyboard-tip)) .ledger-nw-picked-sector,
+.ledger-net-worth .ledger-nw-donut:has(.ledger-nw-keyboard-tip) .ledger-nw-active-sector {
+  fill: var(--nw-sector-active);
+}
+
+.ledger-net-worth .ledger-nw-allocation-legend {
+  display: grid;
+  gap: .29em;
+}
+
+.ledger-net-worth .ledger-nw-allocation-key {
+  display: grid;
+  justify-items: start;
+  min-inline-size: 0;
+  min-block-size: 2.53em;
+  gap: .07em;
+  padding: .18em .28em;
+  color: var(--ledger-text);
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+}
+
+.ledger-net-worth .ledger-nw-allocation-key strong {
+  color: var(--ink);
+}
+
+.ledger-net-worth .ledger-nw-liability {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(auto, 45%);
+  align-items: center;
+  gap: .3em .65em;
+  border-block-start: 1px solid var(--line);
+  padding: .62em .08em .35em;
+  color: var(--ledger-text);
+}
+
+.ledger-net-worth .ledger-nw-liability strong {
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.ledger-net-worth .ledger-nw-count {
+  color: var(--soft);
+  background: var(--chip);
+  border-radius: .5rem;
+  padding: .2em .48em;
+  font-size: .82em;
+}
+
+.ledger-net-worth .ledger-nw-history {
+  max-block-size: 18.65rem;
+  margin-block-start: .5em;
+  padding-inline-end: .25em;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.ledger-net-worth .ledger-nw-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .62em;
+  padding: .62em .48em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-net-worth .ledger-nw-row + .ledger-nw-row {
+  border-block-start: 1px solid var(--line);
+}
+
+.ledger-net-worth .ledger-nw-tile {
+  display: grid;
+  place-items: center;
+  inline-size: 2.65em;
+  block-size: 2.65em;
+  color: var(--ledger-text);
+  background: var(--chip);
+  border-radius: .76rem;
+}
+
+.ledger-net-worth .ledger-nw-row-meta,
+.ledger-net-worth .ledger-nw-row-amount {
+  overflow-wrap: anywhere;
+}
+
+.ledger-net-worth .ledger-nw-row-meta small[data-tone="up"] {
+  color: var(--green);
+}
+
+.ledger-net-worth .ledger-nw-row-amount {
+  max-inline-size: 11em;
+  font-weight: 575;
+  text-align: end;
+}
+
+.ledger-net-worth .ledger-nw-delete:hover {
+  color: var(--red);
+  background: var(--rose);
+}
+
+.ledger-net-worth .ledger-nw-history-empty {
+  margin: 0;
+  padding: 1.5em .4em;
+  color: var(--soft);
+  text-align: center;
+}
+
+.ledger-net-worth .ledger-nw-mode {
+  align-self: flex-start;
+  flex-wrap: wrap;
+  margin-block-start: .58em;
+}
+
+.ledger-net-worth .ledger-nw-chart-card > .empty-state {
+  margin: auto;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.ledger-net-worth.ledger-nw-editor {
+  inline-size: min(450px, calc(100vw - 2rem));
+}
+
+.ledger-net-worth.ledger-nw-editor .ledger-control[readonly] {
+  background: var(--chip);
+}
+
+.ledger-net-worth .ledger-nw-save-error {
+  margin: 0;
+  color: var(--red);
+}
+
+@container ledger-main (width >= 540px) {
+  .ledger-net-worth .ledger-intro > :first-child {
+    flex: 1 1 24rem;
+  }
+}
+
+@container ledger-main (width < 1100px) {
+  .ledger-net-worth .ledger-nw-charts {
+    grid-template-columns: minmax(0, 1.6fr) minmax(345px, 1fr);
+  }
+}
+
+@container ledger-main (width < 927px) {
+  .ledger-net-worth .ledger-nw-charts {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, .75fr);
+  }
+}
+
+@container ledger-main (width < 780px) {
+  .ledger-net-worth .ledger-nw-charts,
+  .ledger-net-worth .ledger-nw-lower {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ledger-net-worth .ledger-grid-4.ledger-nw-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ledger-net-worth .ledger-nw-metric {
+    min-block-size: 107px;
+  }
+
+  .ledger-net-worth .ledger-nw-allocation {
+    inline-size: min(100%, 470px);
+    margin-inline: auto;
+  }
+}
+
+@container ledger-main (width < 540px) {
+  .ledger-net-worth .ledger-nw-metric-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ledger-net-worth .ledger-nw-metric {
+    gap: .64em;
+  }
+
+  .ledger-net-worth .ledger-nw-value {
+    font-size: clamp(1.08rem, 5.1cqi, 1.6rem);
+  }
+
+  .ledger-net-worth .ledger-nw-allocation {
+    grid-template-columns: minmax(0, 1.42fr) minmax(6rem, 1fr);
+  }
+
+  .ledger-net-worth .ledger-nw-asset-tip {
+    inset-block-start: 69%;
+  }
+
+  .ledger-net-worth .ledger-nw-row {
+    gap: .42em;
+    padding-inline: .25em;
+  }
+
+  .ledger-net-worth .ledger-nw-row-amount {
+    max-inline-size: 8em;
+  }
+}
+
+@container ledger-main (width < 365px) {
+  .ledger-net-worth .ledger-nw-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .ledger-net-worth .ledger-nw-tile {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .ledger-net-worth :is(.ledger-nw-period, .ledger-nw-series-key, .ledger-nw-allocation-key, .ledger-nw-delete),
+  .ledger-net-worth .ledger-nw-mode button {
+    min-block-size: 44px;
+  }
+}

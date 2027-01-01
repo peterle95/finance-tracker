@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ConflictPreview, ConflictResolution, DataConflict, DataLoadResult } from "../../shared/types";
 import { Button } from "./ui";
+import "./ledger-transaction-dialogs.css";
 
 interface ConflictResolverProps {
   fileName: string;
@@ -57,36 +58,36 @@ export function ConflictResolver({ fileName, conflicts, onClose, onResolved }: C
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay conflict-overlay" />
-        <Dialog.Content className="dialog-content conflict-dialog">
-          <div className="dialog-heading">
+        <Dialog.Overlay className="dialog-overlay conflict-overlay ledger-dialog-overlay" />
+        <Dialog.Content className="dialog-content conflict-dialog ledger-dialog ledger-conflict-resolver">
+          <div className="ledger-dialog-heading">
             <div>
-              <p className="eyebrow">Desktop conflict resolution</p>
+              <p className="ledger-label">Desktop conflict resolution</p>
               <Dialog.Title>Resolve sync conflict</Dialog.Title>
-              <Dialog.Description>Compare the versions, choose what to keep, then confirm removal of the conflict copy.</Dialog.Description>
+              <Dialog.Description className="ledger-muted">Compare the versions, choose what to keep, then confirm removal of the conflict copy.</Dialog.Description>
             </div>
-            <Dialog.Close asChild><button className="icon-button" disabled={busy} aria-label="Close conflict resolver"><X size={18} /></button></Dialog.Close>
+            <Dialog.Close asChild><button className="icon-button ledger-icon-btn" disabled={busy} aria-label="Close conflict resolver"><X className="ledger-icon" aria-hidden="true" /></button></Dialog.Close>
           </div>
-          <div className="conflict-toolbar">
-            <label><span>Conflict file</span><select value={selectedFile} disabled={busy} onChange={(event) => setSelectedFile(event.target.value)}>
+          <div className="ledger-conflict-toolbar">
+            <label className="ledger-field"><span>Conflict file</span><select className="ledger-control" value={selectedFile} disabled={busy} onChange={(event) => setSelectedFile(event.target.value)}>
               {conflicts.map((conflict) => <option key={conflict.fileName} value={conflict.fileName}>{conflict.fileName}</option>)}
             </select></label>
             <Button variant="secondary" disabled={busy || loading} onClick={() => setRefresh((value) => value + 1)}>Refresh preview</Button>
           </div>
-          {loading ? <p role="status">Loading conflict versions…</p> : null}
-          {error ? <p className="error-copy" role="alert">{error}</p> : null}
+          {loading ? <p className="ledger-muted" role="status">Loading conflict versions…</p> : null}
+          {error ? <p className="ledger-conflict-error" role="alert">{error}</p> : null}
           {preview ? <>
-            <div className="conflict-paths">
+            <div className="ledger-conflict-paths">
               <p>Current file: <code>{fullPath(preview.directory, preview.originalFileName)}</code></p>
               <p>Conflict copy: <code>{fullPath(preview.directory, preview.fileName)}</code></p>
             </div>
-            {preview.currentError ? <p className="error-copy">Current file: {preview.currentError}</p> : null}
-            {preview.conflictError ? <p className="error-copy">Conflict copy: {preview.conflictError}</p> : null}
+            {preview.currentError ? <p className="ledger-conflict-error">Current file: {preview.currentError}</p> : null}
+            {preview.conflictError ? <p className="ledger-conflict-error">Conflict copy: {preview.conflictError}</p> : null}
             {preview.differences.length ? <>
-              <p>Only differing records or settings are shown. Choose one complete version.</p>
-              <div className="conflict-table-scroll">
-                <table className="conflict-comparison">
-                  <thead><tr><th>Record / setting</th><th>Current version</th><th>Conflict copy</th></tr></thead>
+              <p className="ledger-muted">Only differing records or settings are shown. Choose one complete version.</p>
+              <div className="ledger-conflict-table-scroll">
+                <table className="ledger-conflict-comparison">
+                  <thead><tr><th scope="col">Record / setting</th><th scope="col">Current version</th><th scope="col">Conflict copy</th></tr></thead>
                   <tbody>{preview.differences.map((difference) => <tr key={difference.key}>
                     <th scope="row">{difference.label}</th>
                     <td><pre tabIndex={0} aria-label={`Current ${difference.label}`}>{difference.currentText}</pre></td>
@@ -94,23 +95,23 @@ export function ConflictResolver({ fileName, conflicts, onClose, onResolved }: C
                   </tr>)}</tbody>
                 </table>
               </div>
-            </> : <p>The versions contain the same records and settings. Keep the current file to remove the duplicate.</p>}
-            <div className="dialog-actions">
+            </> : <p className="ledger-muted">The versions contain the same records and settings. Keep the current file to remove the duplicate.</p>}
+            <div className="ledger-actions ledger-dialog-actions">
               <Button variant="secondary" disabled={busy || Boolean(preview.currentError)} onClick={() => setPending({ source: "current" })}>Keep current file</Button>
               <Button variant="secondary" disabled={busy || Boolean(preview.conflictError)} onClick={() => setPending({ source: "conflict" })}>Use conflict copy</Button>
             </div>
-            {pending ? <section className="conflict-confirmation" aria-label="Confirm conflict resolution">
-              <h3>Confirm resolution</h3>
+            {pending ? <section className="ledger-conflict-confirmation" aria-label="Confirm conflict resolution">
+              <h3 className="ledger-h3">Confirm resolution</h3>
               <p>{pending.source === "current" ? "Keep the current content in" : "Replace the current content with the conflict version in"} <code>{preview.originalFileName}</code>.</p>
               <p>Then delete this conflict copy: <code>{fullPath(preview.directory, preview.fileName)}</code>.</p>
               <p>The current filename stays in place for synchronization. This cannot be undone in the app.</p>
-              <div className="dialog-actions">
+              <div className="ledger-actions ledger-dialog-actions">
                 <Button variant="ghost" disabled={busy} onClick={() => setPending(null)}>Back to review</Button>
                 <Button variant="danger" loading={busy} onClick={() => void resolve()}>Confirm resolution</Button>
               </div>
             </section> : null}
           </> : null}
-          <div className="dialog-actions"><Dialog.Close asChild><Button variant="ghost" disabled={busy}>Cancel</Button></Dialog.Close></div>
+          <div className="ledger-actions ledger-dialog-actions"><Dialog.Close asChild><Button variant="ghost" disabled={busy}>Cancel</Button></Dialog.Close></div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

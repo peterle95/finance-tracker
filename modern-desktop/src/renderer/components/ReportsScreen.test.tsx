@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { currentMonth, defaultDocument } from "../../shared/finance";
+import { currentMonth, defaultDocument, formatCurrency } from "../../shared/finance";
 import { ProjectionScreen } from "./ProjectionScreen";
 import { ReportsScreen } from "./ReportsScreen";
 
@@ -38,16 +38,34 @@ describe("ReportsScreen breakdown", () => {
     const includeFixedCosts = screen.getByText("Include fixed costs").closest("label")?.querySelector("input");
     expect(includeFixedCosts).toBeTruthy();
     expect((includeFixedCosts as HTMLInputElement).checked).toBe(false);
-    expect(screen.getByText("Food")).toBeTruthy();
+    expect(screen.getAllByText("Food").length).toBeGreaterThan(0);
     expect(screen.queryByText("Fixed Costs")).toBeNull();
 
     await user.click(includeFixedCosts as HTMLInputElement);
-    expect(screen.getByText("Fixed Costs")).toBeTruthy();
+    expect(screen.getAllByText("Fixed Costs").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Range" }));
     fireEvent.change(screen.getByLabelText("Report from month"), { target: { value: "2026-01" } });
     fireEvent.change(screen.getByLabelText("Report to month"), { target: { value: "2026-02" } });
     expect(screen.getByText("2026-01 to 2026-02")).toBeTruthy();
+  });
+
+  it("drives the BudgetDonut from the ranking and back", async () => {
+    const user = userEvent.setup();
+    const document = defaultDocument();
+    document.expenses.push({ date: currentMonth() + "-15", amount: 25, category: "Food", description: "Groceries" });
+    document.expenses.push({ date: currentMonth() + "-16", amount: 10, category: "Utilities", description: "Power" });
+    render(<ReportsScreen document={document} onExport={vi.fn()} />);
+
+    const foodKey = screen.getByRole("radio", { name: /Food/ });
+    await user.click(foodKey);
+    expect(foodKey.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("button", { name: /Food/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("img", { name: `Food ${formatCurrency(25)}` })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /Utilities/ }));
+    expect(screen.getByRole("radio", { name: /Utilities/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("img", { name: `Utilities ${formatCurrency(10)}` })).toBeTruthy();
   });
 
   it("separates same-name categories in All and excludes recurring records from Travel charts and exports", async () => {
@@ -65,18 +83,19 @@ describe("ReportsScreen breakdown", () => {
     const exportReport = vi.fn();
     render(<ReportsScreen document={document} onExport={exportReport} />);
     await user.click(screen.getByText("Include fixed costs"));
-    expect(screen.getByText("Food (Home)")).toBeTruthy();
-    expect(screen.getByText("Food (Travel)")).toBeTruthy();
-    expect(screen.getByText("Fixed Costs")).toBeTruthy();
-    expect(screen.getByText("Fixed Costs (Travel)")).toBeTruthy();
+    const ranking = () => within(screen.getByRole("group", { name: "Category totals" }));
+    expect(ranking().getByText("Food (Home)")).toBeTruthy();
+    expect(ranking().getByText("Food (Travel)")).toBeTruthy();
+    expect(ranking().getByText("Fixed Costs")).toBeTruthy();
+    expect(ranking().getByText("Fixed Costs (Travel)")).toBeTruthy();
     const exportButton = screen.getByRole("button", { name: "Export report" });
     await user.click(exportButton);
     expect(exportReport.mock.lastCall?.[1]).toMatch(/Scope: All[\s\S]*Fixed Costs: 50,00[\s\S]*Food \(Travel\): 30,00[\s\S]*Food \(Home\): 10,00[\s\S]*Fixed Costs \(Travel\): 5,00/);
 
     await user.selectOptions(screen.getByLabelText("Report scope"), "travel");
-    expect(screen.getByText("Fixed Costs").textContent).toContain("5,00");
+    expect(ranking().getByText("Fixed Costs").textContent).toContain("5,00");
     expect(screen.queryByText("Include fixed costs")).toBeNull();
-    expect(screen.getByText("Food")).toBeTruthy();
+    expect(ranking().getByText("Food")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "History" }));
     await user.selectOptions(screen.getByLabelText("History breakdown"), "over-under");
     await user.click(exportButton);

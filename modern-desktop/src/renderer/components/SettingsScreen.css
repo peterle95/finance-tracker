@@ -1,0 +1,220 @@
+.ledger-settings .ledger-settings-grid {
+  grid-template-columns: minmax(0, 1.58fr) minmax(0, 1fr);
+}
+
+.ledger-settings .ledger-settings-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .8em;
+}
+
+.ledger-settings .ledger-settings-heading,
+.ledger-settings .ledger-settings-path,
+.ledger-settings .ledger-settings-motion,
+.ledger-settings .ledger-settings-themes,
+.ledger-settings .ledger-settings-fields,
+.ledger-settings .ledger-settings-rows,
+.ledger-settings .ledger-settings-travel {
+  inline-size: 100%;
+}
+
+.ledger-settings .ledger-settings-heading {
+  flex-wrap: nowrap;
+}
+
+.ledger-settings .ledger-settings-heading .ledger-label,
+.ledger-settings .ledger-settings-row .ledger-h3 {
+  margin-block-end: .2em;
+}
+
+.ledger-settings .ledger-settings-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.65em;
+  block-size: 2.65em;
+  border-radius: .76rem;
+  background: var(--chip);
+  color: var(--ledger-text);
+}
+
+.ledger-settings .ledger-settings-path {
+  min-block-size: 4.15em;
+  padding: .68em .78em;
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: var(--chip);
+}
+
+.ledger-settings .ledger-settings-path code {
+  min-inline-size: 0;
+  flex: 1 1 12em;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+}
+
+.ledger-settings .ledger-settings-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .35em;
+  padding: .24em .48em;
+  border-radius: .32rem;
+  background: var(--active);
+  color: var(--ledger-text);
+  font-size: .835em;
+  font-weight: 530;
+}
+
+.ledger-settings .ledger-settings-status[data-connected="true"] {
+  background: var(--mint);
+  color: var(--green);
+}
+
+.ledger-settings .ledger-settings-status::before {
+  content: "";
+  inline-size: .44em;
+  block-size: .44em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ledger-settings .ledger-settings-themes > button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: .45em;
+  min-inline-size: 0;
+  min-block-size: 2.4em;
+  white-space: normal;
+}
+
+.ledger-settings .ledger-settings-motion {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: .78em;
+}
+
+.ledger-settings .ledger-settings-motion small {
+  display: block;
+  margin-block-start: .25em;
+  margin-inline-start: 1.8em;
+}
+
+.ledger-settings .ledger-settings-fields {
+  align-items: start;
+}
+
+.ledger-settings .ledger-settings-key {
+  position: relative;
+}
+
+.ledger-settings .ledger-settings-space {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: .7em;
+  translate: 0 -50%;
+  font-weight: 420;
+  pointer-events: none;
+}
+
+.ledger-settings .ledger-settings-key:focus-within .ledger-settings-space {
+  display: none;
+}
+
+.ledger-settings .ledger-settings-error {
+  color: var(--red);
+}
+
+.ledger-settings .ledger-settings-row {
+  padding-block: .71em;
+}
+
+.ledger-settings .ledger-settings-row + .ledger-settings-row {
+  border-block-start: 1px solid var(--line);
+}
+
+.ledger-settings .ledger-settings-row:first-child {
+  padding-block-start: 0;
+}
+
+.ledger-settings .ledger-settings-row:last-child {
+  padding-block-end: 0;
+}
+
+.ledger-settings .ledger-settings-row .ledger-h3 {
+  font-size: 1em;
+}
+
+.ledger-settings .ledger-settings-travel strong {
+  color: var(--ink);
+  font-weight: 570;
+}
+
+.ledger-settings .ledger-settings-counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  inline-size: 100%;
+  margin: 0;
+}
+
+.ledger-settings .ledger-settings-counts > div {
+  padding-inline: .72em;
+  overflow-wrap: anywhere;
+  border-inline-start: 1px solid var(--line);
+}
+
+.ledger-settings .ledger-settings-counts > :first-child {
+  padding-inline-start: 0;
+  border: 0;
+}
+
+.ledger-settings .ledger-settings-counts > :last-child {
+  padding-inline-end: 0;
+}
+
+.ledger-settings .ledger-settings-counts dt {
+  color: var(--soft);
+  font-size: .875em;
+}
+
+.ledger-settings .ledger-settings-counts dd {
+  margin: .16em 0 0;
+  font-size: 1.26em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-settings-dialog.ledger-dialog {
+  inline-size: min(530px, calc(100vw - 2rem));
+}
+
+.ledger-settings-dialog .ledger-settings-reset {
+  margin-inline-end: auto;
+}
+
+@container ledger-main (width < 790px) {
+  .ledger-settings .ledger-settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container ledger-main (width < 540px) {
+  .ledger-settings .ledger-settings-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: .6em;
+  }
+
+  .ledger-settings .ledger-settings-counts > :nth-child(3) {
+    padding-inline-start: 0;
+    border: 0;
+  }
+}
+
+@media (width <= 460px) {
+  .ledger-settings-dialog .ledger-settings-reset {
+    margin-inline-end: 0;
+  }
+}

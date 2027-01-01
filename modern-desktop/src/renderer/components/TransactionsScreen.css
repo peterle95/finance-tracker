@@ -1,0 +1,491 @@
+.ledger-transactions .ledger-tx-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ledger-transactions .ledger-tx-metric {
+  display: grid;
+  align-content: space-between;
+  gap: 0.3em;
+  min-block-size: clamp(109px, 9.25cqi, 145px);
+}
+
+.ledger-transactions .ledger-tx-metric strong {
+  font-size: clamp(1.45em, 2.23cqi, 2.1em);
+  font-weight: 610;
+  line-height: 1.24;
+  letter-spacing: -0.037em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ledger-transactions .ledger-tx-metric small,
+.ledger-transactions .ledger-tx-name small {
+  color: var(--soft);
+  font-size: 0.875em;
+}
+
+.ledger-transactions .ledger-tx-positive {
+  color: var(--green);
+}
+
+.ledger-transactions .ledger-tx-negative {
+  color: var(--red);
+}
+
+.ledger-transactions .ledger-tx-ledger.ledger-card {
+  padding: 0;
+}
+
+.ledger-transactions .ledger-tx-heading {
+  padding: var(--pad) var(--pad) 0.95em;
+}
+
+.ledger-transactions .ledger-tx-heading p {
+  margin-block: 0.18em 0;
+  font-size: 0.92em;
+}
+
+.ledger-transactions .ledger-tx-filters {
+  display: grid;
+  grid-template-columns: minmax(9.5em, 1.35fr) minmax(6em, 0.44fr) minmax(5.6em, 0.42fr) minmax(7.5em, 0.7fr) max-content max-content;
+  grid-template-areas: "find type scope category period clear";
+  align-items: end;
+  gap: 0.7em;
+  padding: 0 var(--pad) var(--pad);
+}
+
+.ledger-transactions .ledger-tx-find { grid-area: find; }
+.ledger-transactions .ledger-tx-type-filter { grid-area: type; }
+.ledger-transactions .ledger-tx-scope-filter { grid-area: scope; }
+.ledger-transactions .ledger-tx-category-filter { grid-area: category; }
+.ledger-transactions .ledger-tx-period { grid-area: period; }
+.ledger-transactions .ledger-tx-clear { grid-area: clear; }
+
+.ledger-transactions .ledger-tx-period {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.29em;
+}
+
+.ledger-transactions .ledger-tx-filters .ledger-field {
+  gap: 0.29em;
+  font-size: inherit;
+}
+
+.ledger-transactions .ledger-tx-scope-filter .ledger-field > span {
+  color: var(--soft);
+  font-size: 0.84em;
+  font-weight: 580;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+}
+
+.ledger-transactions .ledger-tx-filters .ledger-control {
+  min-block-size: 2.65rem;
+  border-color: var(--line);
+  font-size: 0.92em;
+}
+
+.ledger-transactions .ledger-tx-search {
+  position: relative;
+}
+
+.ledger-transactions .ledger-tx-search .ledger-icon {
+  position: absolute;
+  inset: 50% auto auto 0.66em;
+  translate: 0 -50%;
+  color: var(--soft);
+  pointer-events: none;
+}
+
+.ledger-transactions .ledger-tx-search .ledger-control {
+  padding-inline-start: 2.2em;
+}
+
+.ledger-transactions .ledger-tx-period-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+  min-inline-size: 0;
+}
+
+.ledger-transactions .ledger-tx-period-controls .ledger-segmented {
+  flex: none;
+}
+
+.ledger-transactions .ledger-tx-month {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-inline-size: 0;
+  padding-inline: 0.16em;
+  border: 1px solid var(--line);
+  border-radius: 0.68rem;
+}
+
+.ledger-transactions .ledger-tx-month .ledger-control {
+  inline-size: 11em;
+  max-inline-size: 100%;
+  min-block-size: calc(2.65rem - 2px);
+  padding-inline: 0.25em;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ledger-transactions .ledger-tx-month .ledger-icon-btn {
+  inline-size: 1.85em;
+}
+
+.ledger-transactions .ledger-tx-range {
+  display: grid;
+  flex: 0 1 27em;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5em;
+  min-inline-size: 0;
+}
+
+.ledger-transactions .ledger-tx-range .ledger-field {
+  position: relative;
+}
+
+.ledger-transactions .ledger-tx-range .ledger-field > span {
+  position: absolute;
+  inset: 50% auto auto 0.65em;
+  translate: 0 -50%;
+  color: var(--soft);
+  font-size: 0.84em;
+  pointer-events: none;
+}
+
+.ledger-transactions .ledger-tx-range .ledger-control {
+  padding-inline-start: 3.2em;
+}
+
+.ledger-transactions .ledger-tx-clear {
+  justify-self: end;
+  min-block-size: 2.65rem;
+  white-space: nowrap;
+}
+
+.ledger-transactions .ledger-tx-filters-range {
+  grid-template-columns: minmax(0, 1.9fr) repeat(3, minmax(0, 1fr));
+  grid-template-areas: "find type scope category" "period period period clear";
+}
+
+.ledger-transactions .ledger-tx-table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: inherit;
+}
+
+.ledger-transactions .ledger-tx-table :is(th, td) {
+  padding: 0.55em 0.65em;
+  border-color: var(--line);
+}
+
+.ledger-transactions .ledger-tx-table tr > :first-child { padding-inline-start: var(--pad); }
+.ledger-transactions .ledger-tx-table tr > :last-child { padding-inline-end: var(--pad); }
+.ledger-transactions .ledger-tx-table tbody tr:last-child > * { border-bottom: 0; }
+
+.ledger-transactions .ledger-tx-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  border-block-start: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--soft);
+  font-size: 0.83em;
+  font-weight: 570;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.ledger-transactions .ledger-tx-table thead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+  width: 100%;
+  min-block-size: 24px;
+  text-align: start;
+}
+
+.ledger-transactions .ledger-tx-table thead .ledger-tx-number button {
+  justify-content: end;
+}
+
+.ledger-transactions .ledger-tx-table thead button .ledger-icon {
+  inline-size: 0.9em;
+  block-size: 0.9em;
+}
+
+.ledger-transactions .ledger-tx-table thead :is([aria-sort], button:hover) {
+  color: var(--ink);
+}
+
+.ledger-transactions .ledger-tx-table tbody td {
+  color: var(--ledger-text);
+  font-size: 0.95em;
+}
+
+.ledger-transactions .ledger-tx-table tbody tr:hover > :is(th, td) {
+  background: color-mix(in srgb, var(--chip) 60%, var(--paper));
+}
+
+.ledger-transactions .ledger-tx-table .ledger-tx-name-cell {
+  width: 35%;
+  background: transparent;
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 480;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.ledger-transactions .ledger-tx-name {
+  display: flex;
+  align-items: center;
+  gap: 0.74em;
+}
+
+.ledger-transactions .ledger-tx-name > div,
+.ledger-transactions .ledger-tx-category {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.ledger-transactions .ledger-tx-name small {
+  display: block;
+  font-weight: 400;
+}
+
+.ledger-transactions .ledger-tx-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.65em;
+  block-size: 2.65em;
+  border-radius: 0.76rem;
+  background: var(--chip);
+  color: var(--ink);
+}
+
+.ledger-transactions .ledger-tx-booked {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ledger-transactions .ledger-tx-booked-label {
+  display: none;
+}
+
+.ledger-transactions :is(.ledger-tx-pill, .ledger-tx-deferred) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  padding: 0.19em 0.5em;
+  border-radius: 0.37rem;
+  font-size: 0.85em;
+  font-weight: 520;
+}
+
+.ledger-transactions .ledger-tx-pill {
+  background: var(--chip);
+  color: var(--ledger-text);
+}
+
+.ledger-transactions .ledger-tx-pill-income {
+  background: var(--mint);
+  color: var(--green);
+}
+
+.ledger-transactions .ledger-tx-deferred {
+  margin-block-start: 0.22em;
+  background: color-mix(in srgb, var(--orange) 12%, var(--paper));
+  color: color-mix(in srgb, var(--ink) 70%, var(--orange));
+}
+
+.ledger-transactions .ledger-tx-table .ledger-tx-number {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-transactions .ledger-tx-table td.ledger-tx-number {
+  color: var(--ink);
+  font-weight: 575;
+  white-space: nowrap;
+}
+
+.ledger-transactions .ledger-tx-table td.ledger-tx-positive {
+  color: var(--green);
+}
+
+.ledger-transactions .ledger-tx-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.15em;
+}
+
+.ledger-transactions .ledger-tx-row-actions button {
+  scroll-margin-block-start: 3rem;
+}
+
+.ledger-transactions .ledger-tx-row-actions .ledger-tx-remove:hover {
+  background: var(--rose);
+  color: var(--red);
+}
+
+.ledger-transactions .ledger-tx-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.55em;
+  padding: 2.5rem var(--pad) 3rem;
+  border-block-start: 1px solid var(--line);
+  text-align: center;
+}
+
+@container ledger-main (width < 960px) {
+  .ledger-transactions :is(.ledger-tx-filters, .ledger-tx-filters-range) {
+    grid-template-columns: minmax(0, 1.9fr) repeat(3, minmax(0, 1fr));
+    grid-template-areas: "find type scope category" "period period period clear";
+  }
+}
+
+@container ledger-main (width < 700px) {
+  .ledger-transactions .ledger-tx-table,
+  .ledger-transactions .ledger-tx-table :is(thead, tbody) {
+    display: block;
+  }
+
+  .ledger-transactions .ledger-tx-table thead tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-inline: var(--pad);
+    border-block-start: 1px solid var(--line);
+    background: var(--chip);
+  }
+
+  .ledger-transactions .ledger-tx-table thead th {
+    position: static;
+    padding: 0;
+    border: 0;
+  }
+
+  .ledger-transactions .ledger-tx-table thead .ledger-tx-fixed-heading {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+
+  .ledger-transactions .ledger-tx-table thead button {
+    min-block-size: 2.75rem;
+  }
+
+  .ledger-transactions .ledger-tx-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    grid-template-areas: "name number" "category type" "book actions";
+    align-items: center;
+    gap: 0.3em 0.6em;
+    padding: 0.7em var(--pad);
+    border-block-start: 1px solid var(--line);
+  }
+
+  .ledger-transactions .ledger-tx-table tbody tr > :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .ledger-transactions .ledger-tx-table tbody tr:hover > :is(th, td) {
+    background: transparent;
+  }
+
+  .ledger-transactions .ledger-tx-table .ledger-tx-name-cell { grid-area: name; width: auto; }
+  .ledger-transactions .ledger-tx-category { grid-area: category; }
+  .ledger-transactions .ledger-tx-booked { grid-area: book; }
+  .ledger-transactions .ledger-tx-type { grid-area: type; justify-self: end; }
+  .ledger-transactions .ledger-tx-table td.ledger-tx-number { grid-area: number; white-space: normal; overflow-wrap: anywhere; }
+  .ledger-transactions .ledger-tx-action-cell { grid-area: actions; }
+
+  .ledger-transactions .ledger-tx-name {
+    gap: 0.55em;
+  }
+
+  .ledger-transactions .ledger-tx-table tbody :is(.ledger-tx-category, .ledger-tx-booked) {
+    padding-inline-start: 2.9em;
+    white-space: normal;
+  }
+
+  .ledger-transactions .ledger-tx-booked-label {
+    display: inline;
+  }
+
+  .ledger-transactions .ledger-tx-tile {
+    inline-size: 2.35em;
+    block-size: 2.35em;
+  }
+
+  .ledger-transactions .ledger-tx-row-actions .ledger-icon-btn {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
+
+@container ledger-main (width < 540px) {
+  .ledger-transactions.ledger-page .ledger-tx-metrics {
+    gap: 7px;
+  }
+
+  .ledger-transactions .ledger-tx-metric.ledger-card {
+    padding: 9px;
+    min-block-size: 82px;
+  }
+
+  .ledger-transactions .ledger-tx-metric .ledger-label {
+    font-size: 0.72em;
+  }
+
+  .ledger-transactions .ledger-tx-metric strong {
+    font-size: clamp(0.9em, 4.05cqi, 1.15em);
+  }
+
+  .ledger-transactions .ledger-tx-metric small {
+    font-size: 0.75em;
+  }
+
+  .ledger-transactions :is(.ledger-tx-heading, .ledger-tx-filters, .ledger-tx-table thead tr, .ledger-tx-table tbody tr) {
+    padding-inline: 12px;
+  }
+
+  .ledger-transactions :is(.ledger-tx-filters, .ledger-tx-filters-range) {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 1.3fr);
+    grid-template-areas: "find find find" "type scope category" "period period period" "clear clear clear";
+  }
+
+  .ledger-transactions .ledger-tx-range {
+    flex: 1 1 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  }
+
+  .ledger-transactions .ledger-tx-clear {
+    justify-self: start;
+  }
+}
+
+@media (pointer: coarse) {
+  .ledger-transactions .ledger-tx-filters .ledger-control {
+    min-block-size: 48px;
+  }
+
+  .ledger-transactions .ledger-tx-table thead button,
+  .ledger-transactions .ledger-tx-filters .ledger-tx-clear,
+  .ledger-transactions .ledger-tx-row-actions .ledger-icon-btn {
+    min-block-size: 44px;
+  }
+}

@@ -1,0 +1,462 @@
+@font-face {
+  font-family: "DM Sans";
+  src: url("./assets/dm-sans-latin-wght-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+}
+
+.ledger-shell,
+.ledger-page,
+.ledger-dialog,
+.ledger-dialog-overlay,
+:where(:root:has(.ledger-shell)) :is(.dialog-content, .dialog-overlay) {
+  color-scheme: light;
+  --paper: #fff;
+  --rail: #f9f9f9;
+  --ink: #131313;
+  --ledger-text: #484848;
+  --soft: #6b6b6b;
+  --axis: #777;
+  --line: #e6e6e6;
+  --edge: #dbdbdb;
+  --chip: #f6f6f6;
+  --active: #efefef;
+  --bar: #e3e3e3;
+  --bar-end: #cdcdcd;
+  --orange: #ff8300;
+  --ledger-accent: linear-gradient(180deg, #ff9b0b, #ff7100);
+  --green: #038347;
+  --mint: #edfcf2;
+  --red: #cf3438;
+  --rose: #fff1f1;
+  --ledger-focus: #af5000;
+  --ledger-primary-bg: linear-gradient(155deg, #333, #181818 62%, #242424);
+  --ledger-primary-fg: #fff;
+  --ledger-primary-border: #141414;
+  --ledger-shadow: 0 1px 3px #0000000a, 0 3px 6px #00000006;
+  --pad: clamp(16px, 1.15vw, 22px);
+  --gap: clamp(14px, 1.12vw, 22px);
+  --side: clamp(223px, 16.67vw, 300px);
+  --radius: clamp(15px, 1.11vw, 21px);
+  --head: clamp(58px, 3.55vw, 66px);
+  --ledger-font-license: url("./assets/dm-sans-LICENSE.txt?no-inline");
+  font: clamp(.875rem, .94vw, 1.0625rem)/1.4 "DM Sans", "Segoe UI", sans-serif;
+}
+
+:root[data-theme="dark"] :is(.ledger-shell, .ledger-page, .ledger-dialog, .ledger-dialog-overlay),
+:root[data-theme="dark"]:has(.ledger-shell) :is(.dialog-content, .dialog-overlay) {
+  color-scheme: dark;
+  --paper: #1c1c1d;
+  --rail: #141414;
+  --ink: #fafafa;
+  --ledger-text: #d5d5d5;
+  --soft: #b6b6b6;
+  --axis: #adadad;
+  --line: #373738;
+  --edge: #48484a;
+  --chip: #282829;
+  --active: #303031;
+  --bar: #707070;
+  --bar-end: #515151;
+  --green: #6fe6a2;
+  --mint: #153426;
+  --red: #ff9292;
+  --rose: #402326;
+  --ledger-focus: #ff9b36;
+  --ledger-primary-bg: #f5f5f5;
+  --ledger-primary-fg: #181818;
+  --ledger-primary-border: #f5f5f5;
+}
+
+:is(.ledger-page, .ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) {
+  --bg: var(--rail);
+  --bg-deep: var(--rail);
+  --surface: var(--paper);
+  --surface-solid: var(--paper);
+  --surface-muted: var(--chip);
+  --surface-hover: var(--active);
+  --border: var(--line);
+  --border-strong: var(--edge);
+  --text: var(--ink);
+  --muted: var(--soft);
+  --faint: var(--axis);
+  --accent: var(--ledger-focus);
+  --accent-strong: var(--orange);
+  --positive: var(--green);
+  --warning: var(--red);
+  --shadow: var(--ledger-shadow);
+  color: var(--ink);
+}
+
+.ledger-scroll {
+  container: ledger-main / inline-size;
+  min-inline-size: 0;
+  padding: 0;
+}
+
+.ledger-page {
+  display: grid;
+  gap: var(--gap);
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 1700px;
+  margin-inline: auto;
+  padding: clamp(23px, 2.12vw, 38px) var(--pad) var(--pad);
+}
+
+.ledger-page :is(.ledger-intro, .ledger-heading) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  min-inline-size: 0;
+}
+
+.ledger-page .ledger-intro {
+  margin-block-end: .25rem;
+}
+
+.ledger-page .ledger-intro > * {
+  min-inline-size: 0;
+}
+
+.ledger-page :is(.ledger-title, .ledger-h2, .ledger-h3) {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 590;
+  letter-spacing: -.025em;
+}
+
+.ledger-page .ledger-title { font-size: 1.28em; }
+.ledger-page .ledger-h2 { font-size: 1.16em; }
+.ledger-page .ledger-h3 { font-size: 1.07em; }
+
+:is(.ledger-page, .ledger-dialog) .ledger-description {
+  margin-block: .15rem 0;
+  color: var(--soft);
+}
+
+.ledger-muted { color: var(--soft); }
+
+.ledger-label {
+  color: var(--soft);
+  font-size: .84em;
+  font-weight: 580;
+  letter-spacing: .055em;
+  text-transform: uppercase;
+}
+
+:is(.ledger-page, .ledger-dialog) .ledger-card {
+  min-inline-size: 0;
+  padding: var(--pad);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 1px 3px #00000006;
+  backdrop-filter: none;
+}
+
+.ledger-grid,
+.ledger-grid-2,
+.ledger-grid-4 {
+  display: grid;
+  gap: var(--gap);
+  min-inline-size: 0;
+}
+
+.ledger-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ledger-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.ledger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+  min-inline-size: 0;
+}
+
+.ledger-actions > .button-group { flex-wrap: wrap; }
+
+:is(.ledger-page, .ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) .ledger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55em;
+  min-block-size: 2.4em;
+  padding: .52em .88em;
+  border: 1px solid var(--ledger-btn-border, var(--edge));
+  border-radius: .68rem;
+  background: var(--ledger-btn-bg, var(--paper));
+  color: var(--ledger-btn-fg, var(--ink));
+  box-shadow: var(--ledger-btn-shadow, 0 1px 2px #0000000b, 0 3px 4px #00000009, inset 0 -2px 2px #00000004);
+  font: inherit;
+  font-size: .93em;
+  font-weight: 530;
+  line-height: 1.25;
+  text-align: center;
+  transition: background-color .15s, box-shadow .15s, filter .15s, translate .15s;
+
+  &:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--ledger-btn-hover, var(--chip));
+    color: var(--ledger-btn-fg, var(--ink));
+    filter: var(--ledger-btn-filter, none);
+    transform: none;
+  }
+
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    translate: 0 1px;
+  }
+}
+
+.ledger-btn-primary {
+  --ledger-btn-border: var(--ledger-primary-border);
+  --ledger-btn-bg: var(--ledger-primary-bg);
+  --ledger-btn-fg: var(--ledger-primary-fg);
+  --ledger-btn-hover: var(--ledger-primary-bg);
+  --ledger-btn-shadow: inset 0 1px 1px #ffffff38, 0 2px 4px #0002;
+  --ledger-btn-filter: brightness(1.12);
+}
+
+.ledger-btn-ghost {
+  --ledger-btn-border: transparent;
+  --ledger-btn-bg: transparent;
+  --ledger-btn-fg: var(--ledger-text);
+  --ledger-btn-shadow: none;
+}
+
+.ledger-btn-danger {
+  --ledger-btn-border: color-mix(in srgb, var(--red) 30%, var(--edge));
+  --ledger-btn-bg: var(--rose);
+  --ledger-btn-fg: var(--red);
+  --ledger-btn-hover: color-mix(in srgb, var(--red) 12%, var(--rose));
+  --ledger-btn-shadow: none;
+}
+
+.ledger-icon-btn,
+:is(.ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) .icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2.3rem;
+  block-size: 2.3rem;
+  border: 0;
+  border-radius: .6rem;
+  background: transparent;
+  color: var(--ledger-text);
+
+  &:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--chip);
+    color: var(--ink);
+  }
+}
+
+.ledger-icon {
+  display: block;
+  flex: none;
+  inline-size: 1.16em;
+  block-size: 1.16em;
+  color: inherit;
+  stroke-width: 1.65;
+}
+
+.ledger-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .1rem;
+  padding: .23rem;
+  border: 0;
+  border-radius: .68rem;
+  background: var(--chip);
+
+  & > button {
+    min-block-size: 2.05rem;
+    padding: .19rem .52rem;
+    border: 0;
+    border-radius: .4rem;
+    background: transparent;
+    color: var(--soft);
+    font: inherit;
+    font-size: .86em;
+  }
+
+  & > button:is([aria-pressed="true"], [aria-selected="true"], .selected) {
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 2px 3px #0001, 0 1px 7px #00000009;
+    font-weight: 580;
+  }
+}
+
+:is(.ledger-page, .ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) .ledger-field,
+:is(.ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) .form-grid label {
+  display: grid;
+  gap: .4rem;
+  min-inline-size: 0;
+  color: var(--ink);
+  font-size: .95em;
+  font-weight: 510;
+}
+
+.ledger-field > small {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+:is(.ledger-page, .ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) .ledger-control,
+:is(.ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.8em;
+  padding: .48em .7em;
+  border: 1px solid var(--edge);
+  border-radius: .65rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 420;
+
+  &:focus {
+    border-color: var(--ledger-focus);
+  }
+
+  &[aria-invalid="true"] {
+    border-color: var(--red);
+  }
+
+  &:disabled {
+    background: var(--chip);
+    color: var(--soft);
+  }
+}
+
+.ledger-check {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+:is(.ledger-check, .ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
+  inline-size: 1.05em;
+  block-size: 1.05em;
+  min-block-size: 0;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.ledger-form,
+.ledger-fields {
+  display: grid;
+  gap: 1rem;
+}
+
+.ledger-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: .8rem;
+}
+
+.ledger-fields > .span-two { grid-column: 1 / -1; }
+
+:is(.ledger-page, .ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) :where(button, a[href], input, select, textarea, [tabindex]):focus-visible:not([data-keyboard-hint]) {
+  outline: 2px solid var(--ledger-focus);
+  outline-offset: 3px;
+}
+
+.ledger-dialog-overlay,
+:where(:root:has(.ledger-shell)) .dialog-overlay {
+  background: #16161642;
+  backdrop-filter: blur(2px);
+}
+
+:is(.ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) {
+  max-inline-size: calc(100dvw - 2rem);
+  max-block-size: calc(100dvh - 2rem);
+  padding: 1.45rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 1.2rem;
+  background: var(--paper);
+  box-shadow: 0 16px 70px #0002;
+
+  & :is(.ledger-dialog-heading, .dialog-heading) {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: .65rem;
+    margin-block-end: 1.2rem;
+  }
+
+  & :is(.ledger-dialog-heading, .dialog-heading) h2 {
+    margin: 0;
+    color: var(--ink);
+    font-size: 1.3em;
+    font-weight: 590;
+    letter-spacing: -.025em;
+  }
+
+  & :is(.ledger-dialog-actions, .dialog-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: .65rem;
+  }
+}
+
+@container ledger-main (width < 780px) {
+  .ledger-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .ledger-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container ledger-main (width < 540px) {
+  .ledger-page {
+    gap: 12px;
+    padding: 18px 12px;
+  }
+
+  .ledger-page .ledger-intro {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .ledger-intro .ledger-actions { inline-size: 100%; }
+  .ledger-intro .ledger-actions > .ledger-btn { flex: 1 1 auto; }
+  .ledger-page :is(.ledger-grid, .ledger-grid-2, .ledger-grid-4) { gap: 12px; }
+  .ledger-page :is(.ledger-grid-4, .ledger-fields) { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (width < 540px) {
+  :is(.ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) {
+    padding: 1rem;
+
+    & :is(.form-grid, .ledger-fields) { grid-template-columns: minmax(0, 1fr); }
+    & .form-grid > .span-two { grid-column: 1 / -1; }
+  }
+}
+
+@media (pointer: coarse) {
+  :is(.ledger-page, .ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) :is(.ledger-btn, .ledger-icon-btn, .icon-button, .ledger-segmented > button) {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+
+  :is(.ledger-page, .ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) .ledger-control,
+  :is(.ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+    min-block-size: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.ledger-page, .ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) .ledger-btn {
+    transition: none;
+
+    &:active:not(:disabled, [aria-disabled="true"]) { translate: none; }
+  }
+}
+
+:root[data-reduced-motion="true"] :is(.ledger-page, .ledger-dialog, :where(:root:has(.ledger-shell)) .dialog-content) .ledger-btn:active {
+  translate: none;
+}

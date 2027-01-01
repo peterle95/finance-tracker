@@ -209,9 +209,9 @@ describe("App navigation", () => {
     await user.click(screen.getByRole("button", { name: "Budget" }));
     expect((screen.getByLabelText("Include previous deficits") as HTMLInputElement).checked).toBe(false);
     await user.click(screen.getByRole("button", { name: "Projection" }));
-    expect(screen.getByRole("button", { name: "Net worth trend" }).className).toContain("selected");
+    expect(screen.getByRole("button", { name: "Net worth trend", pressed: true })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Reports" }));
-    expect(screen.getByRole("button", { name: "History" }).className).toContain("selected");
+    expect(screen.getByRole("button", { name: "History", pressed: true })).toBeTruthy();
     expect((screen.getByLabelText("Report date basis") as HTMLSelectElement).value).toBe("behavior");
   });
 

@@ -277,7 +277,7 @@ export function monthDays(month: string): number {
 
 export function monthOffset(month: string, offset: number): string {
   const [year, monthNumber] = month.split("-").map(Number);
-  const date = new Date(year, monthNumber - 1 + offset, 1, 12);
+  const date = new Date(Date.UTC(year, monthNumber - 1 + offset, 1));
   return date.toISOString().slice(0, 7);
 }
 

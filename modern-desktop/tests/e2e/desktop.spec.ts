@@ -39,11 +39,12 @@ test("saves an expense and corrects it across Home and Travel owners", async () 
   try {
     const window = await app.firstWindow();
     await expect(window.getByRole("heading", { name: "Your money, clearly" })).toBeVisible();
+    const editor = window.getByRole("dialog", { name: "Expense transaction", exact: true });
     await window.getByRole("button", { name: "Add expense" }).click();
-    await window.getByLabel("Amount").fill("12.50");
-    await window.getByLabel("Description").fill("E2E lunch");
-    await window.getByLabel("Category").selectOption("Food");
-    await window.getByRole("button", { name: "Add transaction" }).click();
+    await editor.getByLabel("Amount").fill("12.50");
+    await editor.getByLabel("Description").fill("E2E lunch");
+    await editor.getByLabel("Category").selectOption("Food");
+    await editor.getByRole("button", { name: "Add transaction" }).click();
     await expect.poll(async () => {
       const categories = JSON.parse(await readFile(join(directory, "categories.json"), "utf8")) as {
         Expense: Array<{ name: string; file_key: string }>;
@@ -73,7 +74,6 @@ test("saves an expense and corrects it across Home and Travel owners", async () 
     await window.getByRole("button", { name: "Transactions" }).click();
     await window.getByRole("button", { name: "Clear filters" }).click();
     await window.getByRole("row").filter({ hasText: "E2E lunch" }).getByRole("button", { name: "Edit transaction" }).click();
-    const editor = window.getByRole("dialog", { name: "Expense transaction" });
     await editor.getByLabel("Transaction scope").selectOption("travel");
     await expect(editor.getByLabel("Category")).toHaveValue("");
     await editor.getByLabel("Category").selectOption("Food");
