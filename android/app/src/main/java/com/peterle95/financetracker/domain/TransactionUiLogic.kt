@@ -102,7 +102,7 @@ object TransactionUiLogic {
                         row.category == categoryFilter) &&
                     (
                         normalizedSearch.isBlank() ||
-                            row.description.contains(normalizedSearch, ignoreCase = true)
+                            "${row.description} ${row.category}".contains(normalizedSearch, ignoreCase = true)
                         )
             }
             .sortedWith(

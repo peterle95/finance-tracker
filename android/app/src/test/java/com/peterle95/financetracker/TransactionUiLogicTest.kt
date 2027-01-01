@@ -140,6 +140,19 @@ class TransactionUiLogicTest {
     }
 
     @Test
+    fun searchMatchesDescriptionAndCategoryCaseInsensitively() {
+        val filtered = TransactionUiLogic.filterTransactions(
+            transactions = rows,
+            selectedMonthKey = TransactionUiLogic.ALL_MONTHS_KEY,
+            categoryFilter = "",
+            typeFilter = null,
+            searchText = "  fOoD ",
+        )
+
+        assertEquals(listOf("bnpl", "june-food"), filtered.map { it.uiKey })
+    }
+
+    @Test
     fun pinnedDraftKeepsScopeAndFieldsUntilExplicitReplacementOrDiscard() {
         val home = CategoryOption(CategoryOwner(TransactionType.Expense, "food", CategoryScope.Home), "Food")
         val travel = CategoryOption(CategoryOwner(TransactionType.Expense, "travel-food-demo", CategoryScope.Travel), "Food")

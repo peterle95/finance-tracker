@@ -98,19 +98,20 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         private set
     var savingTransaction by mutableStateOf(false)
         private set
+    internal var transactionListMonthAfterSave by mutableStateOf<String?>(null)
 
     fun changeTransactionDraft(transform: (TransactionDraft) -> TransactionDraft) {
         if (!savingTransaction) transactionDraft = transform(transactionDraft)
     }
 
-    fun addTransaction() {
+    fun addTransaction(onComplete: (Boolean) -> Unit = {}) {
         if (savingTransaction) return
         val draft = transactionDraft
         savingTransaction = true
         viewModelScope.launch {
             runCatching {
-                val amount = draft.amount.trim().toDouble()
-                require(amount > 0.0) { "Amount must be greater than zero." }
+                val amount = parseAmount(draft.amount, "Amount")
+                require(amount.isFinite() && amount > 0.0) { "Amount must be greater than zero." }
                 val date = requireIsoDate(draft.date, "Date")
                 val owner = requireNotNull(draft.owner) { "Choose a category." }
                 val directoryUri = requireNotNull(draft.directoryUri) { "Choose a category from the synced directory." }
@@ -129,23 +130,27 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 )
             }.also { savingTransaction = false }.onSuccess {
                 transactionDraft = TransactionDraft(type = draft.type, date = draft.date)
+                onComplete(true)
                 messages.emit("Transaction saved.")
             }.onFailure {
+                onComplete(false)
                 reportTransactionFailure(it, "Could not save transaction.")
             }
         }
     }
 
-    fun deleteTransaction(transaction: FinanceTransaction) {
+    fun deleteTransaction(transaction: FinanceTransaction, onComplete: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             runCatching {
                 val exportId = transaction.exportId
                 require(!exportId.isNullOrBlank()) { "This transaction has no JSON id and cannot be deleted from Android." }
                 repository.deleteTransaction(exportId, transaction.owner)
             }.onSuccess {
+                onComplete(true)
                 messages.emit("Transaction deleted.")
             }.onFailure {
-                messages.emit(it.message ?: "Could not delete transaction.")
+                onComplete(false)
+                reportTransactionFailure(it, "Could not delete transaction.")
             }
         }
     }
