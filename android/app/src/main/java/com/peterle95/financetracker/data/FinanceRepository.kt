@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.peterle95.financetracker.domain.AssetBalances
 import com.peterle95.financetracker.domain.BudgetSettings
 import com.peterle95.financetracker.domain.CategoryOwner
 import com.peterle95.financetracker.domain.CategoryScope
@@ -38,6 +39,8 @@ data class RecordingCatalog(
     val travelMode: TravelMode = TravelMode(),
 )
 
+internal class StaleBalancesException : IllegalStateException("Balances changed. Reopen the editor to see current values.")
+
 class FinanceRepository(context: Context) {
     private val appContext = context.applicationContext
     private val contentResolver = appContext.contentResolver
@@ -51,7 +54,9 @@ class FinanceRepository(context: Context) {
     private var reloadRequest: Deferred<Unit>? = null
     private var refreshError: String? = null
 
-    val transactions: Flow<List<FinanceTransaction>> = document.map { it.second.transactions }
+    val transactions: Flow<List<FinanceTransaction>> = document.map { (uri, loaded) ->
+        loaded.transactions.map { it.copy(directoryUri = uri) }
+    }
     val categories: Flow<CategoryState> = document.map { it.second.categories }
     val travelMode: Flow<TravelMode> = document.map { it.second.travelMode }
     val recordingCatalog: Flow<RecordingCatalog> = document.map { (uri, loaded) ->
@@ -163,8 +168,8 @@ class FinanceRepository(context: Context) {
         it.addTransaction(type, date, amount, "", description, behaviorDate, transactionId, owner = owner, isRetry = isRetry)
     }
 
-    suspend fun deleteTransaction(exportId: String, sourceOwner: CategoryOwner?) =
-        mutate { it.deleteTransaction(exportId, sourceOwner) }
+    suspend fun deleteTransaction(exportId: String, sourceOwner: CategoryOwner?, directoryUri: String) =
+        mutate(directoryUri, TRANSACTION_DIRECTORY_MISMATCH) { it.deleteTransaction(exportId, sourceOwner) }
 
     suspend fun updateTransaction(
         exportId: String,
@@ -175,7 +180,8 @@ class FinanceRepository(context: Context) {
         sourceOwner: CategoryOwner?,
         description: String,
         behaviorDate: String?,
-    ) = mutate {
+        directoryUri: String,
+    ) = mutate(directoryUri, TRANSACTION_DIRECTORY_MISMATCH) {
         it.updateTransaction(exportId, type, date, amount, "", description, behaviorDate, owner, sourceOwner)
     }
 
@@ -185,16 +191,19 @@ class FinanceRepository(context: Context) {
 
     suspend fun deleteCategory(owner: CategoryOwner) = mutate { it.deleteCategory(owner) }
 
-    suspend fun updateBalances(bank: Double, wallet: Double, savings: Double, investments: Double) =
+    suspend fun updateBalances(expected: AssetBalances, updated: AssetBalances) =
         mutateOwner(FileOwner.NetWorth) { latest ->
+            val current = latest.budgetSettingsModel.balances
+            if (current != expected.copy(moneyLent = current.moneyLent, hasAnyBalanceField = current.hasAnyBalanceField)) {
+                throw StaleBalancesException()
+            }
             FinanceJsonCodec.updateBalances(
                 latest,
-                latest.budgetSettingsModel.balances.copy(
-                    bankAccount = bank,
-                    wallet = wallet,
-                    savings = savings,
-                    investments = investments,
-                    hasAnyBalanceField = true,
+                current.copy(
+                    bankAccount = updated.bankAccount,
+                    wallet = updated.wallet,
+                    savings = updated.savings,
+                    investments = updated.investments,
                 ),
             )
         }
@@ -250,11 +259,14 @@ class FinanceRepository(context: Context) {
     suspend fun allocateSavingsGoal(key: String, amount: Double) = mutateOwner(FileOwner.SavingsGoals) {
         FinanceJsonCodec.allocateSavingsGoal(it, key, amount)
     }
+    suspend fun setSavingsGoalArchived(key: String, archived: Boolean) = mutateOwner(FileOwner.SavingsGoals) {
+        FinanceJsonCodec.setSavingsGoalArchived(it, key, archived)
+    }
     suspend fun deleteSavingsGoal(key: String) = mutateOwner(FileOwner.SavingsGoals) {
         FinanceJsonCodec.deleteSavingsGoal(it, key)
     }
     suspend fun autoDistributeSavings() = mutateOwner(FileOwner.SavingsGoals) {
-        FinanceJsonCodec.autoDistributeSavings(it)
+        FinanceJsonCodec.distributeUnallocatedSavings(it)
     }
 
     suspend fun recordAssetSnapshot(date: String, note: String) = mutateOwner(FileOwner.NetWorth) {
@@ -270,13 +282,12 @@ class FinanceRepository(context: Context) {
 
     private suspend fun mutate(
         requiredDirectoryUri: String? = null,
+        directoryMismatchMessage: String = "This draft belongs to another synced directory. Discard it before recording here.",
         block: suspend (FinanceDirectoryStore) -> Unit,
     ) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val uri = requireConfiguredTreeUri()
-            require(requiredDirectoryUri == null || uri.toString() == requiredDirectoryUri) {
-                "This draft belongs to another synced directory. Discard it before recording here."
-            }
+            require(requiredDirectoryUri == null || uri.toString() == requiredDirectoryUri) { directoryMismatchMessage }
             val activeStore = store?.takeIf { storeUri == uri } ?: FinanceDirectoryStore(SafFinanceDirectory(contentResolver, uri))
             runCatching {
                 if (store !== activeStore) publishLoaded(uri, activeStore, loadStore(activeStore))
@@ -322,6 +333,8 @@ class FinanceRepository(context: Context) {
         LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
 
     private companion object {
+        const val TRANSACTION_DIRECTORY_MISMATCH =
+            "This transaction belongs to another synced directory. Reopen it before making changes."
         val sharedMutex = Mutex()
     }
 }

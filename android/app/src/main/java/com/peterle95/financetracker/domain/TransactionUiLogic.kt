@@ -16,7 +16,7 @@ data class TransactionDraft(
     val amount: String = "",
     val description: String = "",
     val date: String = todayIsoDate(),
-    val isBnpl: Boolean = type == TransactionType.Expense,
+    val isBnpl: Boolean = false,
     val scope: CategoryScope? = null,
     val owner: CategoryOwner? = null,
     val directoryUri: String? = null,
@@ -35,7 +35,7 @@ data class TransactionDraft(
     fun belongsToOtherDirectory(directoryUri: String?): Boolean = this.directoryUri != null && this.directoryUri != directoryUri
 
     fun changeType(type: TransactionType): TransactionDraft =
-        if (this.type == type) this else copy(type = type, owner = null, isBnpl = type == TransactionType.Expense)
+        if (this.type == type) this else copy(type = type, owner = null, isBnpl = false)
 
     fun selectedCategory(options: List<CategoryOption>): CategoryOption? = options.firstOrNull { it.owner == owner }
 }
@@ -81,6 +81,16 @@ object TransactionUiLogic {
             YearMonth.parse(monthKey).format(monthFormatter)
         }
 
+    fun listKeys(transactions: List<FinanceTransaction>): List<String> {
+        val occurrences = mutableMapOf<String, Int>()
+        return transactions.map { transaction ->
+            val identity = transaction.uiKey
+            val occurrence = occurrences.getOrDefault(identity, 0)
+            occurrences[identity] = occurrence + 1
+            "$occurrence:$identity"
+        }
+    }
+
     fun filterTransactions(
         transactions: List<FinanceTransaction>,
         selectedMonthKey: String,
@@ -102,7 +112,7 @@ object TransactionUiLogic {
                         row.category == categoryFilter) &&
                     (
                         normalizedSearch.isBlank() ||
-                            row.description.contains(normalizedSearch, ignoreCase = true)
+                            "${row.description} ${row.category}".contains(normalizedSearch, ignoreCase = true)
                         )
             }
             .sortedWith(

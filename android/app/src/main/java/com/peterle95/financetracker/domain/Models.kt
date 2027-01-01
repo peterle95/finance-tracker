@@ -80,6 +80,7 @@ data class FinanceTransaction(
     val description: String,
     val behaviorDate: String?,
     val owner: CategoryOwner? = null,
+    val directoryUri: String? = null,
 ) {
     val scope: CategoryScope get() = owner?.scope ?: CategoryScope.Home
 }
@@ -199,7 +200,10 @@ data class SavingsGoal(
     val createdDate: String = todayIsoDate(),
     val completionDate: String? = null,
     val extraJson: JsonObject = buildJsonObject {},
-)
+) {
+    val isArchived: Boolean
+        get() = extraJson["archived"] == JsonPrimitive(true)
+}
 
 data class AssetSnapshot(
     val key: String = "",

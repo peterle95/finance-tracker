@@ -1,828 +1,590 @@
 package com.peterle95.financetracker.ui.screens
 
 import android.content.Intent
-import android.graphics.Paint
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.peterle95.financetracker.domain.AssetBalances
 import com.peterle95.financetracker.domain.BudgetMath
 import com.peterle95.financetracker.domain.BudgetReport
-import com.peterle95.financetracker.domain.BudgetSettings
-import com.peterle95.financetracker.domain.FixedCost
-import com.peterle95.financetracker.domain.IncomeSource
 import com.peterle95.financetracker.domain.Loan
 import com.peterle95.financetracker.domain.formatAmountField
-import com.peterle95.financetracker.domain.todayIsoDate
+import com.peterle95.financetracker.domain.parseAmountText
 import com.peterle95.financetracker.ui.FinanceViewModel
-import com.peterle95.financetracker.ui.components.MetricCard
+import com.peterle95.financetracker.ui.components.ActionButton
+import com.peterle95.financetracker.ui.components.Badge
+import com.peterle95.financetracker.ui.components.Caption
+import com.peterle95.financetracker.ui.components.ChartKeys
+import com.peterle95.financetracker.ui.components.DateField
+import com.peterle95.financetracker.ui.components.DetailsCard
+import com.peterle95.financetracker.ui.components.DialogActions
+import com.peterle95.financetracker.ui.components.FinanceDialog
+import com.peterle95.financetracker.ui.components.FinanceField
+import com.peterle95.financetracker.ui.components.Glyph
+import com.peterle95.financetracker.ui.components.HeroAmount
+import com.peterle95.financetracker.ui.components.MetricLabel
+import com.peterle95.financetracker.ui.components.PageHeading
+import com.peterle95.financetracker.ui.components.Panel
+import com.peterle95.financetracker.ui.components.ProgressTrack
+import com.peterle95.financetracker.ui.components.SectionHeading
+import com.peterle95.financetracker.ui.components.ToggleRow
+import com.peterle95.financetracker.ui.components.TrendChart
+import com.peterle95.financetracker.ui.components.ValueRow
 import com.peterle95.financetracker.ui.components.money
+import com.peterle95.financetracker.ui.components.pageGap
+import com.peterle95.financetracker.ui.components.pagePadding
+import java.time.LocalDate
 import java.time.YearMonth
-import kotlin.math.max
-import kotlin.math.min
-
-private val budgetGreen = Color(0xFF536F18)
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun BudgetScreen(viewModel: FinanceViewModel, onModifyLoan: (String) -> Unit = {}) {
     val settings by viewModel.budgetSettingsModel.collectAsState()
     val transactions by viewModel.transactions.collectAsState()
     val context = LocalContext.current
-    var month by remember { mutableStateOf(YearMonth.now().toString()) }
-    var includeCarryover by remember(settings.defaultBehaviors.includeNegativeCarryover) {
-        mutableStateOf(settings.defaultBehaviors.includeNegativeCarryover)
-    }
-    val carryoverMonths = settings.defaultRanges.carryoverMonths
-    var showDailyBreakdown by remember { mutableStateOf(false) }
-    var showReportSection by remember { mutableStateOf(false) }
-    var showChartSection by remember { mutableStateOf(false) }
-    var showBalancesSection by remember { mutableStateOf(false) }
-    var showIncomeSection by remember { mutableStateOf(false) }
-    var showFixedCostsSection by remember { mutableStateOf(false) }
-    val report = remember(settings, transactions, month, includeCarryover, carryoverMonths) {
+    var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    val month = YearMonth.parse(monthText)
+    val defaultCarryover = settings.defaultBehaviors.includeNegativeCarryover
+    var carryoverOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val includeCarryover = carryoverOverride ?: defaultCarryover
+    val today = LocalDate.now()
+    val report = remember(settings, transactions, monthText, includeCarryover, today) {
         BudgetMath.generateDailyBudgetReport(
             settings = settings,
             transactions = transactions,
-            month = month,
+            month = monthText,
             includeNegativeCarryover = includeCarryover,
-            carryoverMonths = carryoverMonths,
+            carryoverMonths = settings.defaultRanges.carryoverMonths,
+            today = today,
         )
     }
+    val spent = report.days.sumOf { it.spent }
+    val spendingLimit = report.remainingFlexibleBudget + spent
+    val planRows = listOf(
+        "Base income" to report.baseMonthlyIncome,
+        "Flexible income" to report.flexibleIncomeThisMonth,
+        "Fixed costs" to (0.0 - report.fixedCosts),
+        "Daily savings × ${month.lengthOfMonth()}" to (0.0 - report.monthlySavingsGoal),
+    ) + (if (includeCarryover) listOf("Prior balance" to report.carryoverAmount) else emptyList()) +
+        ("Flexible budget" to (report.netMonthlyFlexibleBudget + report.flexibleIncomeThisMonth))
+    val income = remember(settings, monthText) {
+        BudgetMath.activeMonthlyIncomeSources(settings, monthText).map {
+            RecurringEntry(it.key, it.description, it.amount, it.startDate, it.endDate.orEmpty())
+        }
+    }
+    val costs = remember(settings, monthText) {
+        BudgetMath.activeFixedCosts(settings, monthText).map {
+            RecurringEntry(it.key, it.description, it.amount, it.startDate, it.endDate.orEmpty())
+        }
+    }
+    var showSavings by rememberSaveable { mutableStateOf(false) }
+    var showBalances by rememberSaveable { mutableStateOf(false) }
+    var showReport by rememberSaveable { mutableStateOf(false) }
+    var returningLoanKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = pagePadding(),
+        verticalArrangement = Arrangement.spacedBy(pageGap()),
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Budget", style = MaterialTheme.typography.headlineMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = month,
-                        onValueChange = { month = it },
-                        label = { Text("Month") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    BudgetOutlinedButton(onClick = { runCatching { YearMonth.parse(month).minusMonths(1).toString() }.onSuccess { month = it } }) {
-                        Text("Prev")
-                    }
-                    BudgetOutlinedButton(onClick = { runCatching { YearMonth.parse(month).plusMonths(1).toString() }.onSuccess { month = it } }) {
-                        Text("Next")
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = includeCarryover, onCheckedChange = { includeCarryover = it })
-                    Text("Include prior balances", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-        item { BudgetOverview(report) }
-        item {
-            BudgetSectionButton(
-                title = "Balances",
-                expanded = showBalancesSection,
-                onClick = { showBalancesSection = !showBalancesSection },
-            )
-        }
-        if (showBalancesSection) {
-            item { BalanceEditor(settings, viewModel, onModifyLoan) }
-        }
-        item {
-            BudgetSectionButton(
-                title = "Daily Budget Report",
-                expanded = showReportSection,
-                onClick = { showReportSection = !showReportSection },
-            )
-        }
-        if (showReportSection) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("Daily Budget Report", style = MaterialTheme.typography.titleLarge)
-                        Text(report.statusTitle, style = MaterialTheme.typography.titleMedium)
-                        Text(report.statusDetail, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BudgetButton(onClick = { showDailyBreakdown = !showDailyBreakdown }) {
-                                Text(if (showDailyBreakdown) "Hide Daily Breakdown" else "Show Daily Breakdown")
-                            }
-                            BudgetOutlinedButton(
-                                onClick = {
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, "Budget report ${report.month}")
-                                        putExtra(Intent.EXTRA_TEXT, report.textReport)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, "Share budget report"))
-                                },
-                            ) {
-                                Text("Share")
-                            }
-                        }
-                        if (showDailyBreakdown) {
-                            Text(
-                                report.textReport,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            BudgetSectionButton(
-                title = "Budget Depletion",
-                expanded = showChartSection,
-                onClick = { showChartSection = !showChartSection },
-            )
-        }
-        if (showChartSection) {
-            item { BudgetDepletionChart(report) }
-        }
-        item {
-            BudgetSectionButton(
-                title = "Income Sources",
-                expanded = showIncomeSection,
-                onClick = { showIncomeSection = !showIncomeSection },
-            )
-        }
-        if (showIncomeSection) {
-            item { IncomeSourceEditor(viewModel) }
-            items(settings.monthlyIncome, key = { it.key }) { source ->
-                IncomeSourceRow(source, viewModel)
-            }
-        }
-        item {
-            BudgetSectionButton(
-                title = "Fixed Costs",
-                expanded = showFixedCostsSection,
-                onClick = { showFixedCostsSection = !showFixedCostsSection },
-            )
-        }
-        if (showFixedCostsSection) {
-            item { FixedCostEditor(viewModel) }
-            items(settings.fixedCosts, key = { it.key }) { cost ->
-                FixedCostRow(cost, viewModel)
-            }
-        }
-    }
-}
-
-@Composable
-private fun BudgetSectionButton(title: String, expanded: Boolean, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = budgetGreen,
-            contentColor = Color.White,
-        ),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, modifier = Modifier.weight(1f))
-            Icon(
-                imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                contentDescription = if (expanded) "Collapse" else "Expand",
-            )
-        }
-    }
-}
-
-@Composable
-private fun BudgetOverview(report: BudgetReport) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricCard("Base income", money(report.baseMonthlyIncome), Modifier.weight(1f))
-            MetricCard("Fixed costs", money(report.fixedCosts), Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricCard("Daily savings", money(report.dailySavingsGoal), Modifier.weight(1f))
-            MetricCard("Flexible budget", money(report.netMonthlyFlexibleBudget), Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricCard(
-                "Daily Budget",
-                money(report.adjustedDailyTarget),
-                Modifier.weight(1f),
-                if (report.adjustedDailyTarget <= 0.0) MaterialTheme.colorScheme.error else Color.Unspecified,
-            )
-            MetricCard(
-                "Flexible Balance",
-                money(report.remainingFlexibleBudget),
-                Modifier.weight(1f),
-                if (report.remainingFlexibleBudget < 0.0) MaterialTheme.colorScheme.error else Color.Unspecified,
-            )
-        }
-    }
-}
-
-@Composable
-private fun BudgetDepletionChart(report: BudgetReport) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("Budget Depletion", style = MaterialTheme.typography.titleLarge)
-            if (report.days.isEmpty()) {
-                Text("No daily data for this month yet.")
-            } else {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp),
-                ) {
-                    val values = report.days.map { it.cumulativeFlexibleBalance } + report.netMonthlyFlexibleBudget + 0.0
-                    val minValue = min(0.0, values.minOrNull() ?: 0.0)
-                    val maxValue = max(0.0, values.maxOrNull() ?: 1.0)
-                    val range = (maxValue - minValue).takeIf { it > 0.0 } ?: 1.0
-                    val left = 132f
-                    val right = size.width - 18f
-                    val top = 28f
-                    val bottom = size.height - 52f
-                    fun x(index: Int): Float =
-                        if (report.days.size <= 1) (left + right) / 2f else left + (index.toFloat() / (report.days.size - 1)) * (right - left)
-                    fun y(value: Double): Float =
-                        top + ((maxValue - value) / range).toFloat() * (bottom - top)
-
-                    val axisColor = Color(0xFF9CA3AF)
-                    val labelColor = Color(0xFF6B7280)
-                    val gridColor = axisColor.copy(alpha = 0.55f)
-                    val gridPathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
-                    val yTickCount = 5
-                    (0..yTickCount).forEach { tick ->
-                        val value = minValue + (range * tick / yTickCount)
-                        val tickY = y(value)
-                        drawLine(
-                            color = gridColor,
-                            start = Offset(left, tickY),
-                            end = Offset(right, tickY),
-                            strokeWidth = 1.5f,
-                            pathEffect = gridPathEffect,
-                        )
-                        drawAxisText(
-                            text = money(value),
-                            x = left - 10f,
-                            y = tickY + 8f,
-                            color = labelColor,
-                            textSize = 22f,
-                            align = Paint.Align.RIGHT,
-                        )
-                    }
-                    if (minValue < 0.0 && maxValue > 0.0) {
-                        val zeroY = y(0.0)
-                        drawLine(
-                            color = gridColor,
-                            start = Offset(left, zeroY),
-                            end = Offset(right, zeroY),
-                            strokeWidth = 1.5f,
-                            pathEffect = gridPathEffect,
-                        )
-                        drawAxisText(money(0.0), left - 10f, zeroY + 8f, labelColor, 22f, Paint.Align.RIGHT)
-                    }
-                    drawLine(axisColor, Offset(left, top), Offset(left, bottom), strokeWidth = 1.5f)
-                    drawLine(axisColor, Offset(left, bottom), Offset(right, bottom), strokeWidth = 1.5f)
-                    drawAxisText("Amount (EUR)", 4f, 16f, labelColor, 20f, Paint.Align.LEFT)
-                    val labelIndices = listOf(
-                        0,
-                        report.days.lastIndex / 2,
-                        report.days.lastIndex,
-                    ).distinct()
-                    labelIndices.forEach { index ->
-                        val label = report.days[index].date.drop(5)
-                        drawAxisText(label, x(index), size.height - 22f, labelColor, 22f, Paint.Align.CENTER)
-                    }
-                    drawAxisText("Time", right, size.height - 4f, labelColor, 20f, Paint.Align.RIGHT)
-                    report.days.indices.drop(1).forEach { index ->
-                        drawLine(
-                            color = Color(0xFF2563EB),
-                            start = Offset(x(index - 1), y(report.days[index - 1].cumulativeFlexibleBalance)),
-                            end = Offset(x(index), y(report.days[index].cumulativeFlexibleBalance)),
-                            strokeWidth = 4f,
-                        )
-                    }
-                    report.days.forEachIndexed { index, day ->
-                        drawCircle(
-                            color = if (day.cumulativeFlexibleBalance >= 0.0) Color(0xFF16A34A) else Color(0xFFDC2626),
-                            radius = 5f,
-                            center = Offset(x(index), y(day.cumulativeFlexibleBalance)),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BalanceEditor(
-    settings: BudgetSettings,
-    viewModel: FinanceViewModel,
-    onModifyLoan: (String) -> Unit,
-) {
-    val balances = settings.balances
-    var bank by remember { mutableStateOf(balances.bankAccount.toFieldText()) }
-    var wallet by remember { mutableStateOf(balances.wallet.toFieldText()) }
-    var savings by remember { mutableStateOf(balances.savings.toFieldText()) }
-    var investments by remember { mutableStateOf(balances.investments.toFieldText()) }
-    var showLendingManager by remember { mutableStateOf(false) }
-
-    LaunchedEffect(balances) {
-        bank = balances.bankAccount.toFieldText()
-        wallet = balances.wallet.toFieldText()
-        savings = balances.savings.toFieldText()
-        investments = balances.investments.toFieldText()
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Balances", style = MaterialTheme.typography.titleLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MoneyField("Bank", bank, { bank = it }, Modifier.weight(1f))
-                    MoneyField("Wallet", wallet, { wallet = it }, Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MoneyField("Savings", savings, { savings = it }, Modifier.weight(1f))
-                    MoneyField("Investments", investments, { investments = it }, Modifier.weight(1f))
-                }
-                DailySavingsEditor(settings.dailySavingsGoal, viewModel)
-                BudgetOutlinedButton(
-                    onClick = { showLendingManager = !showLendingManager },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Money Lent: ${money(balances.moneyLent)}")
-                }
-                BudgetButton(
-                    onClick = { viewModel.updateBalances(bank, wallet, savings, investments) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Save Balances")
-                }
-            }
-        }
-        if (showLendingManager) {
-            LendingManager(
-                loans = settings.loans,
-                totalMoneyLent = balances.moneyLent,
-                viewModel = viewModel,
-                onModifyLoan = onModifyLoan,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LendingManager(
-    loans: List<Loan>,
-    totalMoneyLent: Double,
-    viewModel: FinanceViewModel,
-    onModifyLoan: (String) -> Unit,
-) {
-    var borrower by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("Money Lent", style = MaterialTheme.typography.titleLarge)
-            Text("Total Money Lent: ${money(totalMoneyLent)}", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Positive = lent to others, negative = borrowed from others.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-            )
-
-            if (loans.isEmpty()) {
-                Text("No active lending records.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                loans.forEach { loan ->
-                    LoanRow(
-                        loan = loan,
-                        onModify = { onModifyLoan(loan.key) },
-                        onReturn = { viewModel.returnLoan(loan.key) },
-                    )
-                }
-            }
-
-            Text("Add Loan", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = borrower,
-                onValueChange = { borrower = it },
-                label = { Text("Borrower") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MoneyField("Amount", amount, { amount = it }, Modifier.weight(1f))
-                OutlinedTextField(
-                    value = todayIsoDate(),
-                    onValueChange = {},
-                    label = { Text("Date") },
-                    readOnly = true,
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
+        item("heading") {
+            PageHeading("Budget") {
+                MonthControl(
+                    report.monthLabel,
+                    onPrevious = { monthText = month.minusMonths(1).toString() },
+                    onNext = { monthText = month.plusMonths(1).toString() },
                 )
             }
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("Description") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+        }
+        item("overview") {
+            BudgetOverview(report, spent, spendingLimit)
+        }
+        item("depletion") {
+            Panel {
+                SectionHeading("Budget depletion") { Badge(report.monthLabel) }
+                if (report.days.isEmpty()) {
+                    Caption("No daily data for this month yet.", Modifier.padding(top = 12.dp))
+                } else {
+                    val labels = report.days.map { it.date.takeLast(2).trimStart('0') }
+                    TrendChart(
+                        labels = labels,
+                        series = listOf(
+                            report.days.map { it.cumulativeFlexibleBalance },
+                            report.days.indices.map { spendingLimit * (1.0 - (it + 1.0) / month.lengthOfMonth()) },
+                        ),
+                        description = "Remaining flexible budget by day",
+                    )
+                    ChartKeys(listOf("Balance", "Daily target"))
+                }
+            }
+        }
+        item("plan") {
+            Panel {
+                SectionHeading("Monthly plan") {
+                    Row(
+                        modifier = Modifier.heightIn(min = 28.dp).clickable(role = Role.Button, onClick = { showSavings = true }),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Glyph("Pencil", size = 17.dp)
+                        Text(
+                            "Savings",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 13.44.sp,
+                            fontWeight = FontWeight(570),
+                        )
+                    }
+                }
+                PlanRows(planRows)
+                ToggleRow("Include prior balances", includeCarryover, { carryoverOverride = it })
+            }
+        }
+        item("daily-report") {
+            DetailsCard("Daily budget report", "FileText") {
+                ActionButton("Share report", { showReport = true }, Modifier.fillMaxWidth(), icon = "Upload")
+                DailyReportRows(report)
+            }
+        }
+        item("balances") {
+            DetailsCard("Account balances", "WalletCards") {
+                Column {
+                    balanceRows(settings.balances).forEachIndexed { index, (label, amount) ->
+                        ValueRow(label, money(amount), divider = index > 0)
+                    }
+                    ValueRow("Money lent", money(settings.balances.moneyLent), divider = true)
+                    ActionButton("Edit balances", { showBalances = true }, Modifier.fillMaxWidth(), icon = "Pencil")
+                }
+            }
+        }
+        item("loans") {
+            LendingPanel(
+                loans = settings.loans,
+                total = settings.balances.moneyLent,
+                onModifyLoan = onModifyLoan,
+                onReturn = { returningLoanKey = it },
             )
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text("Notes") },
-                minLines = 5,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            BudgetButton(
-                onClick = {
-                    viewModel.addLoan(borrower, amount, description, notes)
-                    borrower = ""
-                    amount = ""
-                    description = ""
-                    notes = ""
+        }
+        item("income") {
+            RecurringSection(income, month, isIncome = true, viewModel = viewModel)
+        }
+        item("costs") {
+            RecurringSection(costs, month, isIncome = false, viewModel = viewModel)
+        }
+    }
+
+    if (showSavings) {
+        SavingsDialog(settings.dailySavingsGoal, onDismiss = { showSavings = false }, onSave = viewModel::setDailySavingsGoal)
+    }
+    if (showBalances) {
+        BalancesDialog(settings.balances, onDismiss = { showBalances = false }, onSave = viewModel::updateBalances)
+    }
+    if (showReport) {
+        FinanceDialog("Budget · ${report.monthLabel}", { showReport = false }) {
+            Column { PlanRows(planRows) }
+            DailyReportRows(report)
+            ActionButton(
+                "Share report",
+                {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Budget report ${report.month}")
+                        putExtra(Intent.EXTRA_TEXT, report.textReport)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Share budget report"))
                 },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Add Loan")
-            }
+                Modifier.fillMaxWidth(),
+                icon = "Upload",
+                primary = true,
+            )
+        }
+    }
+    settings.loans.firstOrNull { it.key == returningLoanKey }?.let { loan ->
+        val dismiss = { returningLoanKey = null }
+        FinanceDialog("Mark as returned?", dismiss) {
+            Caption("${loan.borrower} · ${money(loan.amount)}")
+            DialogActions("Returned", dismiss, {
+                viewModel.returnLoan(loan.key)
+                dismiss()
+            })
         }
     }
 }
 
 @Composable
-private fun LoanRow(loan: Loan, onModify: () -> Unit, onReturn: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text(loan.borrower.ifBlank { "Unnamed" }, style = MaterialTheme.typography.titleMedium)
-                Text(money(loan.amount), style = MaterialTheme.typography.labelLarge)
-            }
-            Text(loan.description.ifBlank { "No description" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (loan.notes.isNotBlank()) {
-                Text(loan.notes, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text(loan.date.ifBlank { "No date" }, style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BudgetOutlinedButton(onClick = onModify, modifier = Modifier.weight(1f)) {
-                    Text("modify")
-                }
-                BudgetOutlinedButton(onClick = onReturn, modifier = Modifier.weight(1f)) {
-                    Text("Returned")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DailySavingsEditor(value: Double, viewModel: FinanceViewModel) {
-    var amount by remember { mutableStateOf(value.toFieldText()) }
-    LaunchedEffect(value) {
-        amount = value.toFieldText()
-    }
+private fun MonthControl(label: String, onPrevious: () -> Unit, onNext: () -> Unit) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(13.dp)),
+        horizontalArrangement = Arrangement.spacedBy(1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MoneyField("Daily Savings Goal", amount, { amount = it }, Modifier.weight(1f))
-        BudgetButton(onClick = { viewModel.setDailySavingsGoal(amount) }) {
-            Text("Save")
-        }
+        MonthArrow("ChevronLeft", "Previous month", onPrevious)
+        Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+        MonthArrow("ChevronRight", "Next month", onNext)
     }
 }
 
 @Composable
-private fun IncomeSourceEditor(viewModel: FinanceViewModel) {
-    var description by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var startDate by remember { mutableStateOf(todayIsoDate()) }
-    var endDate by remember { mutableStateOf("") }
-    EntryEditorCard(
-        title = "Add Income Source",
-        description = description,
-        onDescriptionChange = { description = it },
-        amount = amount,
-        onAmountChange = { amount = it },
-        startDate = startDate,
-        onStartDateChange = { startDate = it },
-        endDate = endDate,
-        onEndDateChange = { endDate = it },
-        actionLabel = "Add Income",
-        onAction = {
-            viewModel.addIncomeSource(amount, description, startDate, endDate)
-            description = ""
-            amount = ""
-            endDate = ""
-        },
-    )
+private fun MonthArrow(icon: String, label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp, 46.dp)
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Glyph(icon, size = 19.dp, tint = MaterialTheme.colorScheme.secondary)
+    }
 }
 
 @Composable
-private fun FixedCostEditor(viewModel: FinanceViewModel) {
-    var description by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var startDate by remember { mutableStateOf(todayIsoDate()) }
-    var endDate by remember { mutableStateOf("") }
-    EntryEditorCard(
-        title = "Add Fixed Cost",
-        description = description,
-        onDescriptionChange = { description = it },
-        amount = amount,
-        onAmountChange = { amount = it },
-        startDate = startDate,
-        onStartDateChange = { startDate = it },
-        endDate = endDate,
-        onEndDateChange = { endDate = it },
-        actionLabel = "Add Cost",
-        onAction = {
-            viewModel.addFixedCost(amount, description, startDate, endDate)
-            description = ""
-            amount = ""
-            endDate = ""
-        },
-    )
-}
-
-@Composable
-private fun IncomeSourceRow(source: IncomeSource, viewModel: FinanceViewModel) {
-    EditableRecurringRow(
-        title = source.description,
-        amountValue = source.amount,
-        startDateValue = source.startDate,
-        endDateValue = source.endDate.orEmpty(),
-        onSave = { amount, description, start, end ->
-            viewModel.updateIncomeSource(source.key, amount, description, start, end)
-        },
-        onArchive = { viewModel.archiveIncomeSource(source.key) },
-        onDelete = { viewModel.deleteIncomeSource(source.key) },
-    )
-}
-
-@Composable
-private fun FixedCostRow(cost: FixedCost, viewModel: FinanceViewModel) {
-    EditableRecurringRow(
-        title = cost.description,
-        amountValue = cost.amount,
-        startDateValue = cost.startDate,
-        endDateValue = cost.endDate.orEmpty(),
-        onSave = { amount, description, start, end ->
-            viewModel.updateFixedCost(cost.key, amount, description, start, end)
-        },
-        onArchive = { viewModel.archiveFixedCost(cost.key) },
-        onDelete = { viewModel.deleteFixedCost(cost.key) },
-    )
-}
-
-@Composable
-private fun EditableRecurringRow(
-    title: String,
-    amountValue: Double,
-    startDateValue: String,
-    endDateValue: String,
-    onSave: (amount: String, description: String, startDate: String, endDate: String) -> Unit,
-    onArchive: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    var description by remember(title) { mutableStateOf(title) }
-    var amount by remember(amountValue) { mutableStateOf(amountValue.toFieldText()) }
-    var startDate by remember(startDateValue) { mutableStateOf(startDateValue) }
-    var endDate by remember(endDateValue) { mutableStateOf(endDateValue) }
-
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+private fun BudgetOverview(report: BudgetReport, spent: Double, spendingLimit: Double) {
+    val fraction = (spent / spendingLimit).takeIf { it.isFinite() } ?: 0.0
+    Panel {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("Description") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MoneyField("Amount", amount, { amount = it }, Modifier.weight(1f))
-                OutlinedTextField(
-                    value = startDate,
-                    onValueChange = { startDate = it },
-                    label = { Text("Start") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
+            MetricLabel("Flexible balance")
+            Badge("${(fraction * 100).roundToInt()}% spent", tone = if (report.remainingFlexibleBudget < 0) -1 else 1)
+        }
+        HeroAmount(money(report.remainingFlexibleBudget))
+        ProgressTrack(fraction.toFloat().coerceIn(0f, 1f))
+        Caption("${money(spent)} of ${money(spendingLimit)} spent")
+        HorizontalDivider(Modifier.padding(top = 15.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Daily budget", style = MaterialTheme.typography.titleMedium)
+                Caption(
+                    when (report.remainingDays) {
+                        0 -> "Month ended"
+                        1 -> "1 day left"
+                        else -> "${report.remainingDays} days left"
+                    },
                 )
             }
-            OutlinedTextField(
-                value = endDate,
-                onValueChange = { endDate = it },
-                label = { Text("End (optional)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+            Text(
+                if (report.remainingDays == 0) "—" else money(report.adjustedDailyTarget),
+                style = MaterialTheme.typography.titleLarge,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BudgetButton(onClick = { onSave(amount, description, startDate, endDate) }) {
-                    Text("Save")
-                }
-                BudgetOutlinedButton(onClick = onArchive) {
-                    Text("Archive")
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "Delete")
-                }
+        }
+    }
+}
+
+@Composable
+private fun PlanRows(rows: List<Pair<String, Double>>) {
+    rows.forEachIndexed { index, (label, amount) ->
+        val prefix = if (label == "Prior balance" && amount > 0) "+" else ""
+        ValueRow(label, prefix + money(amount), divider = index > 0)
+    }
+}
+
+@Composable
+private fun DailyReportRows(report: BudgetReport) {
+    Column {
+        report.days.forEachIndexed { index, day ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            BudgetEntry(
+                title = budgetShortDate(day.date, includeYear = false),
+                subtitle = "${money(day.spent)} spent",
+                amount = day.cumulativeFlexibleBalance,
+                modifier = Modifier.heightIn(min = 44.dp).padding(vertical = 8.dp),
+            )
+        }
+        if (report.days.isEmpty()) Caption("No daily data for this month yet.")
+    }
+}
+
+@Composable
+private fun LendingPanel(loans: List<Loan>, total: Double, onModifyLoan: (String) -> Unit, onReturn: (String) -> Unit) {
+    Panel {
+        SectionHeading("Money lent") {
+            ActionButton("Add loan", { onModifyLoan("") }, icon = "Plus")
+        }
+        ValueRow("Total lent / owed", money(total))
+        Caption("Negative amounts are money you owe.")
+        if (loans.isEmpty()) Caption("No active loans.", Modifier.padding(top = 10.dp))
+        loans.forEach { loan ->
+            BudgetEntry(
+                title = loan.borrower.ifBlank { "Unnamed" },
+                subtitle = listOf(loan.description, budgetShortDate(loan.date)).filter { it.isNotBlank() }.joinToString(" · "),
+                amount = loan.amount,
+                modifier = Modifier.heightIn(min = 54.dp).padding(vertical = 12.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionButton("Modify", { onModifyLoan(loan.key) }, Modifier.weight(1f), icon = "Pencil")
+                ActionButton("Returned", { onReturn(loan.key) }, Modifier.weight(1f), icon = "Check")
             }
         }
     }
 }
 
 @Composable
-private fun EntryEditorCard(
+internal fun BudgetEntry(
     title: String,
-    description: String,
-    onDescriptionChange: (String) -> Unit,
-    amount: String,
-    onAmountChange: (String) -> Unit,
-    startDate: String,
-    onStartDateChange: (String) -> Unit,
-    endDate: String,
-    onEndDateChange: (String) -> Unit,
-    actionLabel: String,
-    onAction: () -> Unit,
+    subtitle: String,
+    amount: Double,
+    modifier: Modifier = Modifier,
+    leading: @Composable () -> Unit = {},
+    trailing: @Composable () -> Unit = {},
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
-                value = description,
-                onValueChange = onDescriptionChange,
-                label = { Text("Description") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MoneyField("Amount", amount, onAmountChange, Modifier.weight(1f))
-                OutlinedTextField(
-                    value = startDate,
-                    onValueChange = onStartDateChange,
-                    label = { Text("Start") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            OutlinedTextField(
-                value = endDate,
-                onValueChange = onEndDateChange,
-                label = { Text("End (optional)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            BudgetButton(onClick = onAction, modifier = Modifier.fillMaxWidth()) {
-                Text(actionLabel)
-            }
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+        leading()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            if (subtitle.isNotBlank()) Caption(subtitle)
         }
+        Text(money(amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        trailing()
+    }
+}
+
+private val shortBudgetDate = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+private val fullBudgetDate = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+
+internal fun budgetShortDate(value: String, includeYear: Boolean = true): String =
+    runCatching { LocalDate.parse(value) }.getOrNull()?.let { date ->
+        date.format(if (includeYear && date.year != LocalDate.now().year) fullBudgetDate else shortBudgetDate)
+    } ?: value
+
+private fun balanceRows(balances: AssetBalances): List<Pair<String, Double>> = listOf(
+    "Bank" to balances.bankAccount,
+    "Wallet" to balances.wallet,
+    "Savings" to balances.savings,
+    "Investments" to balances.investments,
+)
+
+@Composable
+private fun BalancesDialog(
+    balances: AssetBalances,
+    onDismiss: () -> Unit,
+    onSave: (AssetBalances, AssetBalances) -> Unit,
+) {
+    val rows = balanceRows(balances)
+    val baseline = rememberSaveable { rows.map { it.second }.toDoubleArray() }
+    val initialValues = baseline.map(::formatAmountField)
+    val stale = rows.indices.any { rows[it].second != baseline[it] }
+    var values by rememberSaveable { mutableStateOf(initialValues.toTypedArray()) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    FinanceDialog("Account balances", onDismiss) {
+        rows.forEachIndexed { index, (label, _) ->
+            SignedAmountField("$label (€)", values[index], { value ->
+                values = values.copyOf().apply { this[index] = value }
+                error = null
+            }, enabled = !stale)
+        }
+        val message = if (stale) "Balances changed. Reopen the editor to see current values." else error
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        DialogActions("Save", onDismiss, {
+            val parsed = values.map(::parseAmountText)
+            val invalidIndex = parsed.indexOfFirst { it?.isFinite() != true }
+            if (invalidIndex >= 0) {
+                error = "${rows[invalidIndex].first} balance must be a number."
+            } else if (!stale) {
+                val updated = DoubleArray(baseline.size) { index ->
+                    val value = requireNotNull(parsed[index])
+                    if (value == parseAmountText(initialValues[index])) baseline[index] else value
+                }
+                onSave(accountBalances(baseline), accountBalances(updated))
+                onDismiss()
+            }
+        }, enabled = !stale)
+    }
+}
+
+private fun accountBalances(values: DoubleArray) = AssetBalances(
+    bankAccount = values[0],
+    wallet = values[1],
+    savings = values[2],
+    investments = values[3],
+)
+
+@Composable
+private fun SavingsDialog(value: Double, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var amount by rememberSaveable { mutableStateOf(formatAmountField(value)) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    FinanceDialog("Daily savings goal", onDismiss) {
+        FinanceField("Amount per day (€)", amount, { amount = it; error = null }, placeholder = "0.00", keyboardType = KeyboardType.Decimal)
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        DialogActions("Save", onDismiss, {
+            val parsed = parseAmountText(amount)
+            if (parsed == null || !parsed.isFinite() || parsed < 0) {
+                error = "Enter an amount of zero or more."
+            } else {
+                onSave(amount)
+                onDismiss()
+            }
+        })
     }
 }
 
 @Composable
-private fun MoneyField(
+internal fun SignedAmountField(label: String, value: String, onChange: (String) -> Unit, enabled: Boolean = true) {
+    FinanceField(label, value, onChange, placeholder = "0.00", keyboardType = KeyboardType.Ascii, enabled = enabled)
+}
+
+private data class RecurringEntry(val key: String, val name: String, val amount: Double, val start: String, val end: String)
+
+@Composable
+private fun RecurringSection(entries: List<RecurringEntry>, month: YearMonth, isIncome: Boolean, viewModel: FinanceViewModel) {
+    val label = if (isIncome) "income source" else "fixed cost"
+    var editingKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    DetailsCard(if (isIncome) "Income sources" else "Fixed costs", if (isIncome) "Briefcase" else "ReceiptText") {
+        if (entries.isNotEmpty()) {
+            Column {
+                entries.forEachIndexed { index, entry ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    BudgetEntry(
+                        title = entry.name,
+                        subtitle = "Since ${budgetShortDate(entry.start)}",
+                        amount = entry.amount,
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { editingKey = entry.key }
+                            .heightIn(min = 54.dp)
+                            .padding(vertical = 12.dp),
+                        trailing = { Glyph("Pencil") },
+                    )
+                }
+            }
+        }
+        ActionButton("Add $label", { adding = true }, Modifier.fillMaxWidth(), icon = "Plus")
+    }
+    val edited = entries.firstOrNull { it.key == editingKey }
+    if (adding || edited != null) {
+        RecurringEditor(
+            label = label,
+            entry = edited,
+            month = month,
+            onDismiss = { adding = false; editingKey = null },
+            onSave = { amount, name, start, end ->
+                if (isIncome) {
+                    if (edited == null) viewModel.addIncomeSource(amount, name, start, end)
+                    else viewModel.updateIncomeSource(edited.key, amount, name, start, end)
+                } else {
+                    if (edited == null) viewModel.addFixedCost(amount, name, start, end)
+                    else viewModel.updateFixedCost(edited.key, amount, name, start, end)
+                }
+            },
+            onArchive = { key, end ->
+                if (isIncome) viewModel.archiveIncomeSource(key, end) else viewModel.archiveFixedCost(key, end)
+            },
+            onDelete = { key ->
+                if (isIncome) viewModel.deleteIncomeSource(key) else viewModel.deleteFixedCost(key)
+            },
+        )
+    }
+}
+
+@Composable
+private fun RecurringEditor(
     label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    entry: RecurringEntry?,
+    month: YearMonth,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String) -> Unit,
+    onArchive: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        singleLine = true,
-        modifier = modifier.fillMaxWidth(),
-    )
-}
-
-private fun Double.toFieldText(): String =
-    formatAmountField(this)
-
-private fun DrawScope.drawAxisText(
-    text: String,
-    x: Float,
-    y: Float,
-    color: Color,
-    textSize: Float,
-    align: Paint.Align,
-) {
-    drawContext.canvas.nativeCanvas.drawText(
-        text,
-        x,
-        y,
-        Paint().apply {
-            this.color = color.toArgb()
-            this.textSize = textSize
-            this.textAlign = align
-            isAntiAlias = true
-        },
-    )
-}
-
-@Composable
-private fun BudgetButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    Button(
-        onClick = onClick,
-        modifier = modifier,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = budgetGreen,
-            contentColor = Color.White,
-        ),
-        content = content,
-    )
-}
-
-@Composable
-private fun BudgetOutlinedButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = budgetGreen),
-        border = BorderStroke(1.dp, budgetGreen.copy(alpha = if (enabled) 1f else 0.38f)),
-        content = content,
-    )
+    var name by rememberSaveable(entry?.key) { mutableStateOf(entry?.name.orEmpty()) }
+    var amount by rememberSaveable(entry?.key) { mutableStateOf(entry?.let { formatAmountField(it.amount) }.orEmpty()) }
+    var start by rememberSaveable(entry?.key) { mutableStateOf(entry?.start ?: month.atDay(1).toString()) }
+    var end by rememberSaveable(entry?.key) { mutableStateOf(entry?.end.orEmpty()) }
+    var error by rememberSaveable(entry?.key) { mutableStateOf<String?>(null) }
+    var confirmDelete by rememberSaveable(entry?.key) { mutableStateOf(false) }
+    var archiveDate by rememberSaveable(entry?.key) { mutableStateOf<String?>(null) }
+    val confirmedEnd = archiveDate
+    if (confirmDelete && entry != null) {
+        val back = { confirmDelete = false }
+        FinanceDialog("Delete $label?", back) {
+            Caption(entry.name)
+            DialogActions("Delete", back, { onDelete(entry.key); onDismiss() })
+        }
+    } else if (confirmedEnd != null && entry != null) {
+        val back = { archiveDate = null }
+        FinanceDialog("Archive $label?", back) {
+            Caption(entry.name)
+            Caption(
+                "Last active day: ${LocalDate.parse(confirmedEnd).format(fullBudgetDate)}. " +
+                    "This $label will no longer count in later months, even when viewing past budgets.",
+            )
+            DialogActions("Archive", back, { onArchive(entry.key, confirmedEnd); onDismiss() })
+        }
+    } else {
+        FinanceDialog(if (entry == null) "Add $label" else "Edit $label", onDismiss) {
+            FinanceField("Name", name, { name = it; error = null })
+            FinanceField("Amount (€)", amount, { amount = it; error = null }, placeholder = "0.00", keyboardType = KeyboardType.Decimal)
+            DateField("Start", start, { start = it; error = null })
+            DateField("End (optional)", end, { end = it; error = null })
+            if (entry != null) {
+                val monthEnd = month.atEndOfMonth()
+                val existingEnd = runCatching { LocalDate.parse(entry.end) }.getOrNull()
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionButton(
+                        "Archive",
+                        { archiveDate = monthEnd.toString() },
+                        Modifier.weight(1f),
+                        icon = "Archive",
+                        enabled = existingEnd == null || existingEnd > monthEnd,
+                    )
+                    ActionButton("Delete", { confirmDelete = true }, Modifier.weight(1f), icon = "Trash2", destructive = true)
+                }
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            DialogActions("Save", onDismiss, {
+                val parsed = parseAmountText(amount)
+                val startDate = runCatching { LocalDate.parse(start) }.getOrNull()
+                val endDate = runCatching { LocalDate.parse(end) }.getOrNull()
+                error = when {
+                    name.isBlank() -> "Enter a name."
+                    parsed == null || !parsed.isFinite() -> "Amount must be a number."
+                    parsed < 0.01 && amount != entry?.let { formatAmountField(it.amount) } -> "Amount must be at least 0.01 €."
+                    startDate == null -> "Enter a start date."
+                    end.isNotBlank() && endDate == null -> "Enter a valid end date."
+                    endDate != null && endDate < startDate -> "End date cannot be before start date."
+                    else -> null
+                }
+                if (error == null) {
+                    onSave(amount, name, start, end)
+                    onDismiss()
+                }
+            })
+        }
+    }
 }

@@ -1,5 +1,6 @@
 package com.peterle95.financetracker.domain
 
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -44,22 +45,23 @@ object SavingsGoals {
         max(settings.balances.savings - totalAllocated(settings), 0.0)
 
     fun availableForGoal(settings: BudgetSettings, goalKey: String): Double =
-        settings.balances.savings -
+        (settings.balances.savings -
             settings.savingsGoals
                 .filterNot { it.key == goalKey }
-                .sumOf { it.allocatedAmount }
+                .sumOf { it.allocatedAmount }).coerceAtLeast(0.0)
 
     fun summary(settings: BudgetSettings): SavingsGoalsSummary {
-        val totalTarget = settings.savingsGoals.sumOf { it.targetAmount }
+        val goals = settings.savingsGoals.filterNot { it.isArchived }
+        val totalTarget = goals.sumOf { it.targetAmount }
         val totalAllocated = totalAllocated(settings)
-        val completed = settings.savingsGoals.count { progress(it).isComplete }
+        val completed = goals.count { progress(it).isComplete }
         return SavingsGoalsSummary(
             totalGoals = settings.savingsGoals.size,
-            activeGoals = settings.savingsGoals.size - completed,
+            activeGoals = goals.size - completed,
             completedGoals = completed,
             totalTarget = totalTarget,
             totalAllocated = totalAllocated,
-            overallProgress = if (totalTarget > 0.0) totalAllocated / totalTarget * 100.0 else 0.0,
+            overallProgress = if (totalTarget > 0.0) goals.sumOf { it.allocatedAmount } / totalTarget * 100.0 else 0.0,
             totalSavings = settings.balances.savings,
             unallocated = max(settings.balances.savings - totalAllocated, 0.0),
         )
@@ -76,13 +78,49 @@ object SavingsGoals {
         return active + completed
     }
 
-    fun autoDistribute(settings: BudgetSettings): BudgetSettings {
-        val totalSavings = settings.balances.savings
-        require(settings.savingsGoals.isNotEmpty()) { "No goals to distribute savings to." }
-        require(totalSavings > 0.0) { "No savings available to distribute." }
+    fun distributableSavings(settings: BudgetSettings): Double =
+        minOf(
+            freeSavings(settings),
+            settings.savingsGoals.filter { it.canReceiveSavings() }.sumOf { it.remainingAmount() },
+        ).toDouble()
 
-        var remainingSavings = totalSavings
-        val activeGoals = settings.savingsGoals
+    fun distributeUnallocated(settings: BudgetSettings): BudgetSettings {
+        var available = freeSavings(settings)
+        if (available.signum() == 0) return settings
+        val updated = settings.savingsGoals.toMutableList()
+        val active = settings.savingsGoals.withIndex()
+            .filter { it.value.canReceiveSavings() }
+            .sortedBy { priorityOrder(it.value.priority) }
+        for ((index, goal) in active) {
+            if (available.signum() == 0) break
+            val remaining = goal.remainingAmount()
+            val amount = minOf(remaining, available)
+            val allocated = (goal.allocatedAmount.toBigDecimal() + amount).toDouble()
+            if (allocated == goal.allocatedAmount) continue
+            available -= amount
+            updated[index] = goal.copy(
+                allocatedAmount = allocated,
+                completionDate = if (allocated >= goal.targetAmount) todayIsoDate() else null,
+                extraJson = JsonObject(goal.extraJson - "monthly_allocation"),
+            )
+        }
+        return settings.copy(savingsGoals = updated)
+    }
+
+    private fun freeSavings(settings: BudgetSettings): BigDecimal =
+        (settings.balances.savings.toBigDecimal() - settings.savingsGoals.sumOf { it.allocatedAmount.toBigDecimal() })
+            .max(BigDecimal.ZERO)
+
+    private fun SavingsGoal.canReceiveSavings(): Boolean = !isArchived && allocatedAmount < targetAmount
+
+    private fun SavingsGoal.remainingAmount(): BigDecimal = targetAmount.toBigDecimal() - allocatedAmount.toBigDecimal()
+
+    fun autoDistribute(settings: BudgetSettings): BudgetSettings {
+        val goals = settings.savingsGoals.filterNot { it.isArchived }
+        require(goals.isNotEmpty()) { "No goals to distribute savings to." }
+        var remainingSavings = settings.balances.savings - settings.savingsGoals.filter { it.isArchived }.sumOf { it.allocatedAmount }
+        require(remainingSavings > 0.0) { "No savings available to distribute." }
+        val activeGoals = goals
             .map {
                 it.copy(
                     allocatedAmount = 0.0,
@@ -114,8 +152,9 @@ object SavingsGoals {
     fun reportText(settings: BudgetSettings, today: LocalDate = LocalDate.now()): String {
         val goals = settings.savingsGoals
         val summary = summary(settings)
-        val active = goals.filterNot { progress(it).isComplete }
-        val completed = goals.filter { progress(it).isComplete }
+        val active = goals.filterNot { it.isArchived || progress(it).isComplete }
+        val completed = goals.filter { !it.isArchived && progress(it).isComplete }
+        val archived = goals.filter { it.isArchived }
 
         return buildString {
             appendLine("================================================================================")
@@ -136,6 +175,7 @@ object SavingsGoals {
             appendLine("Total Goals:                  ${summary.totalGoals}")
             appendLine("Active Goals:                 ${summary.activeGoals}")
             appendLine("Completed Goals:              ${summary.completedGoals}")
+            if (archived.isNotEmpty()) appendLine("Archived Goals:               ${archived.size}")
             appendLine("Total Target Amount:          ${eur(summary.totalTarget)}")
             appendLine("Overall Progress:             ${"%.1f".format(summary.overallProgress)}%")
             appendLine()
@@ -184,6 +224,16 @@ object SavingsGoals {
                     appendLine("${goal.name} - ${eur(goal.targetAmount)}")
                     goal.completionDate?.let { appendLine("  Completed: $it") }
                     appendLine()
+                }
+            }
+
+            if (archived.isNotEmpty()) {
+                appendLine("================================================================================")
+                appendLine("ARCHIVED GOALS")
+                appendLine("================================================================================")
+                appendLine()
+                archived.forEach { goal ->
+                    appendLine("${goal.name} - ${eur(goal.allocatedAmount)} allocated / ${eur(goal.targetAmount)} target")
                 }
             }
         }

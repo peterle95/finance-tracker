@@ -1,6 +1,7 @@
 package com.peterle95.financetracker
 
 import com.peterle95.financetracker.domain.BarBreakdownMode
+import com.peterle95.financetracker.domain.BudgetSettings
 import com.peterle95.financetracker.domain.CategoryOwner
 import com.peterle95.financetracker.domain.CategoryScope
 import com.peterle95.financetracker.domain.CategoryState
@@ -164,6 +165,37 @@ class DashboardChartsTest {
     }
 
     @Test
+    fun heatmapUsesCalendarMonthsAndTheSelectedDateBasis() {
+        val today = LocalDate.of(2026, 6, 26)
+        val settings = BudgetSettings.fromJson(budgetSettings)
+        val booked = DashboardCharts.buildDayOfWeekHeatmap(
+            transactions, 2, today, ReportDateMode.Normal, recurringSettings = settings,
+        )
+        val spending = DashboardCharts.buildDayOfWeekHeatmap(
+            transactions, 2, today, ReportDateMode.BNPL, recurringSettings = settings,
+        )
+        assertEquals(listOf(YearMonth.of(2026, 5), YearMonth.of(2026, 6)), spending.months)
+        assertEquals(500.0, spending.totals.first()[spending.weekdays.indexOf("Fri")], 0.0)
+        assertEquals(540.0, booked.totals.last()[booked.weekdays.indexOf("Mon")], 0.0)
+        assertEquals(615.0, spending.totals.last()[spending.weekdays.indexOf("Mon")], 0.0)
+        assertEquals(25.0, spending.totals.last()[spending.weekdays.indexOf("Tue")], 0.0)
+    }
+
+    @Test
+    fun monthlyIncomeTrendIncludesRecurringOnlyInTheCombinedSelectionAndNonTravelScope() {
+        val settings = BudgetSettings.fromJson(budgetSettings)
+        fun trend(scope: ReportScope, categories: Set<String>) = DashboardCharts.buildLineChart(
+            transactions, "2026-05", "2026-06", categories, ReportDateMode.Normal,
+            scope = scope, type = TransactionType.Income, includeAllCategories = categories.isEmpty(),
+            recurringSettings = settings,
+        ).series.single().values
+
+        assertEquals(listOf(1500.0, 1700.0), trend(ReportScope.All, emptySet()))
+        assertEquals(listOf(0.0, 200.0), trend(ReportScope.All, setOf("Side Gig")))
+        assertEquals(listOf(0.0, 0.0), trend(ReportScope.Travel, emptySet()))
+    }
+
+    @Test
     fun spendingPaceCalculatesCumulativeSpendingAndBudgetPace() {
         val chart = DashboardCharts.buildSpendingPaceChart(
             transactions = transactions,
@@ -174,10 +206,32 @@ class DashboardChartsTest {
         )
 
         assertEquals(listOf(1, 2), chart.days)
-        assertEquals(700.0, requireNotNull(chart.monthlyBudget), 0.0)
+        assertEquals(900.0, requireNotNull(chart.monthlyBudget), 0.0)
         assertEquals(listOf(40.0, 65.0), chart.cumulativeSpending)
-        assertEquals(700.0 / 30.0, chart.budgetPace[0], 0.0001)
-        assertEquals(700.0 * 2.0 / 30.0, chart.budgetPace[1], 0.0001)
+        assertEquals(900.0 / 30.0, chart.budgetPace[0], 0.0001)
+        assertEquals(900.0 * 2.0 / 30.0, chart.budgetPace[1], 0.0001)
+    }
+
+    @Test
+    fun spendingPaceUsesScopedBookedIncomeIndependentOfTheSpendingDateFilter() {
+        val homeIncome = transactions.last()
+        val rows = transactions + listOf(
+            homeIncome.copy(date = "2026-07-01", behaviorDate = "2026-06-20", amount = 300.0),
+            homeIncome.copy(owner = CategoryOwner(TransactionType.Income, "travel-gift", CategoryScope.Travel), amount = 100.0),
+        )
+        val today = LocalDate.of(2026, 6, 30)
+        fun chart(scope: ReportScope, mode: ReportDateMode) =
+            DashboardCharts.buildSpendingPaceChart(rows, budgetSettings, "2026-06", today, mode, scope)
+
+        val homeBooked = chart(ReportScope.Home, ReportDateMode.Normal)
+        val homeSpending = chart(ReportScope.Home, ReportDateMode.BNPL)
+        val allSpending = chart(ReportScope.All, ReportDateMode.BNPL)
+        assertEquals(900.0, homeBooked.budgetPace.last(), 0.0)
+        assertEquals(homeBooked.budgetPace, homeSpending.budgetPace)
+        assertEquals(1_000.0, allSpending.budgetPace.last(), 0.0)
+        assertEquals(65.0, homeBooked.cumulativeSpending.last(), 0.0)
+        assertEquals(140.0, homeSpending.cumulativeSpending.last(), 0.0)
+        assertTrue(chart(ReportScope.Travel, ReportDateMode.BNPL).budgetPace.isEmpty())
     }
 
     @Test

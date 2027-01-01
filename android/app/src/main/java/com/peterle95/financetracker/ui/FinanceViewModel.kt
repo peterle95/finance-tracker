@@ -10,7 +10,9 @@ import androidx.lifecycle.viewModelScope
 import com.peterle95.financetracker.data.FinanceRepository
 import com.peterle95.financetracker.data.CategoryUnavailableException
 import com.peterle95.financetracker.data.RecordingCatalog
+import com.peterle95.financetracker.data.StaleBalancesException
 import com.peterle95.financetracker.data.SyncedFileStatus
+import com.peterle95.financetracker.domain.AssetBalances
 import com.peterle95.financetracker.domain.BudgetSettings
 import com.peterle95.financetracker.domain.CategoryState
 import com.peterle95.financetracker.domain.CategoryOwner
@@ -38,6 +40,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.time.LocalDate
 import java.time.YearMonth
+
+internal enum class GoalSaveState { Saving, Succeeded, Failed }
+
+internal data class GoalSave(val id: Long, val state: GoalSaveState)
 
 class FinanceViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = FinanceRepository(application)
@@ -98,19 +104,20 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         private set
     var savingTransaction by mutableStateOf(false)
         private set
+    internal var transactionListMonthAfterSave by mutableStateOf<String?>(null)
 
     fun changeTransactionDraft(transform: (TransactionDraft) -> TransactionDraft) {
         if (!savingTransaction) transactionDraft = transform(transactionDraft)
     }
 
-    fun addTransaction() {
+    fun addTransaction(onComplete: (Boolean) -> Unit = {}) {
         if (savingTransaction) return
         val draft = transactionDraft
         savingTransaction = true
         viewModelScope.launch {
             runCatching {
-                val amount = draft.amount.trim().toDouble()
-                require(amount > 0.0) { "Amount must be greater than zero." }
+                val amount = parseAmount(draft.amount, "Amount")
+                require(amount.isFinite() && amount > 0.0) { "Amount must be greater than zero." }
                 val date = requireIsoDate(draft.date, "Date")
                 val owner = requireNotNull(draft.owner) { "Choose a category." }
                 val directoryUri = requireNotNull(draft.directoryUri) { "Choose a category from the synced directory." }
@@ -129,23 +136,27 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 )
             }.also { savingTransaction = false }.onSuccess {
                 transactionDraft = TransactionDraft(type = draft.type, date = draft.date)
+                onComplete(true)
                 messages.emit("Transaction saved.")
             }.onFailure {
+                onComplete(false)
                 reportTransactionFailure(it, "Could not save transaction.")
             }
         }
     }
 
-    fun deleteTransaction(transaction: FinanceTransaction) {
+    fun deleteTransaction(transaction: FinanceTransaction, onComplete: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             runCatching {
                 val exportId = transaction.exportId
                 require(!exportId.isNullOrBlank()) { "This transaction has no JSON id and cannot be deleted from Android." }
-                repository.deleteTransaction(exportId, transaction.owner)
+                repository.deleteTransaction(exportId, transaction.owner, transaction.requireDirectoryUri())
             }.onSuccess {
+                onComplete(true)
                 messages.emit("Transaction deleted.")
             }.onFailure {
-                messages.emit(it.message ?: "Could not delete transaction.")
+                onComplete(false)
+                reportTransactionFailure(it, "Could not delete transaction.")
             }
         }
     }
@@ -179,6 +190,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     sourceOwner = transaction.owner,
                     description = description.trim(),
                     behaviorDate = parsedBehaviorDate,
+                    directoryUri = transaction.requireDirectoryUri(),
                 )
             }.onSuccess {
                 onComplete(true)
@@ -189,6 +201,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
+    private fun FinanceTransaction.requireDirectoryUri(): String =
+        requireNotNull(directoryUri) { "Reopen the transaction from the synced directory before making changes." }
 
     private suspend fun reportTransactionFailure(error: Throwable, fallback: String) {
         if (error is CancellationException) throw error
@@ -222,23 +237,16 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun updateBalances(
-        bank: String,
-        wallet: String,
-        savings: String,
-        investments: String,
-    ) {
+    fun updateBalances(expected: AssetBalances, updated: AssetBalances) {
+        if (expected == updated) return
         viewModelScope.launch {
             runCatching {
-                repository.updateBalances(
-                    bank = parseAmount(bank, "Bank account balance"),
-                    wallet = parseAmount(wallet, "Wallet balance"),
-                    savings = parseAmount(savings, "Savings balance"),
-                    investments = parseAmount(investments, "Investment balance"),
-                )
+                repository.updateBalances(expected, updated)
             }.onSuccess {
                 messages.emit("Balances updated.")
             }.onFailure {
+                if (it is CancellationException) throw it
+                if (it is StaleBalancesException) reloadFromSyncedFile(showMessage = false)
                 messages.emit(it.message ?: "Could not update balances.")
             }
         }
@@ -354,29 +362,46 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun addLoan(borrower: String, amount: String, description: String, notes: String = "") {
+    data class LoanSave(val editorId: String, val inProgress: Boolean)
+
+    var loanSave by mutableStateOf<LoanSave?>(null)
+        private set
+
+    fun saveLoan(
+        editorId: String,
+        key: String?,
+        borrower: String,
+        amount: String,
+        description: String,
+        date: String,
+        notes: String,
+    ) {
+        if (loanSave?.inProgress == true || loanSave?.editorId == editorId) return
+        loanSave = LoanSave(editorId, inProgress = true)
         viewModelScope.launch {
             runCatching {
-                repository.addLoan(loanFromInput(borrower, amount, description, notes = notes))
+                val loan = loanFromInput(borrower, amount, description, date, notes)
+                if (key == null) {
+                    repository.addLoan(loan)
+                } else {
+                    require(key.isNotBlank()) { "Select a loan to update." }
+                    repository.updateLoan(key, loan)
+                }
             }.onSuccess {
-                messages.emit("Loan recorded.")
+                loanSave = LoanSave(editorId, inProgress = false)
+                messages.emit(if (key == null) "Loan recorded." else "Loan updated.")
             }.onFailure {
-                messages.emit(it.message ?: "Could not record loan.")
+                loanSave = null
+                if (it is CancellationException) throw it
+                messages.emit(it.message ?: if (key == null) "Could not record loan." else "Could not update loan.")
             }
         }
     }
 
-    fun updateLoan(key: String, borrower: String, amount: String, description: String, date: String, notes: String) {
-        viewModelScope.launch {
-            runCatching {
-                require(key.isNotBlank()) { "Select a loan to update." }
-                repository.updateLoan(key, loanFromInput(borrower, amount, description, date, notes))
-            }.onSuccess {
-                messages.emit("Loan updated.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not update loan.")
-            }
-        }
+    fun consumeLoanSave(editorId: String): Boolean {
+        if (loanSave != LoanSave(editorId, inProgress = false)) return false
+        loanSave = null
+        return true
     }
 
     fun returnLoan(key: String) {
@@ -392,16 +417,17 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun addSavingsGoal(name: String, description: String, targetAmount: String, priority: String, targetDate: String) {
-        viewModelScope.launch {
-            runCatching {
-                repository.addSavingsGoal(savingsGoalFromInput(name, description, targetAmount, priority, targetDate))
-            }.onSuccess {
-                messages.emit("Goal added.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not add goal.")
-            }
-        }
+    internal var goalSave by mutableStateOf<GoalSave?>(null)
+        private set
+
+    fun addSavingsGoal(
+        name: String,
+        description: String,
+        targetAmount: String,
+        priority: String,
+        targetDate: String,
+    ): Long? = saveGoalChange("Goal added.", "Could not add goal.") {
+        repository.addSavingsGoal(savingsGoalFromInput(name, description, targetAmount, priority, targetDate))
     }
 
     fun updateSavingsGoal(
@@ -411,58 +437,52 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         targetAmount: String,
         priority: String,
         targetDate: String,
-    ) {
-        viewModelScope.launch {
-            runCatching {
-                require(key.isNotBlank()) { "Select a goal to update." }
-                repository.updateSavingsGoal(
-                    key = key,
-                    goal = savingsGoalFromInput(name, description, targetAmount, priority, targetDate),
-                )
-            }.onSuccess {
-                messages.emit("Goal updated.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not update goal.")
-            }
-        }
+    ): Long? = saveGoalChange("Goal updated.", "Could not update goal.") {
+        require(key.isNotBlank()) { "Select a goal to update." }
+        repository.updateSavingsGoal(
+            key = key,
+            goal = savingsGoalFromInput(name, description, targetAmount, priority, targetDate),
+        )
     }
 
-    fun allocateSavingsGoal(key: String, amount: String) {
-        viewModelScope.launch {
-            runCatching {
-                require(key.isNotBlank()) { "Select a goal to allocate savings." }
-                repository.allocateSavingsGoal(key, parseAmount(amount, "Allocation"))
-            }.onSuccess {
-                messages.emit("Goal allocation updated.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not allocate savings.")
-            }
+    fun allocateSavingsGoal(key: String, amount: String): Long? =
+        saveGoalChange("Goal allocation updated.", "Could not allocate savings.") {
+            require(key.isNotBlank()) { "Select a goal to allocate savings." }
+            repository.allocateSavingsGoal(key, parseAmount(amount, "Allocation"))
         }
-    }
 
-    fun deleteSavingsGoal(key: String) {
-        viewModelScope.launch {
-            runCatching {
-                require(key.isNotBlank()) { "Select a goal to delete." }
-                repository.deleteSavingsGoal(key)
-            }.onSuccess {
-                messages.emit("Goal deleted.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not delete goal.")
-            }
+    fun setSavingsGoalArchived(key: String, archived: Boolean): Long? =
+        saveGoalChange(if (archived) "Goal archived." else "Goal restored.", "Could not change goal status.") {
+            repository.setSavingsGoalArchived(key, archived)
         }
-    }
 
-    fun autoDistributeSavings() {
-        viewModelScope.launch {
-            runCatching {
-                repository.autoDistributeSavings()
-            }.onSuccess {
-                messages.emit("Savings distributed across goals.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not distribute savings.")
-            }
+    fun deleteSavingsGoal(key: String): Long? =
+        saveGoalChange("Goal deleted.", "Could not delete goal.") {
+            require(key.isNotBlank()) { "Select a goal to delete." }
+            repository.deleteSavingsGoal(key)
         }
+
+    fun autoDistributeSavings(): Long? =
+        saveGoalChange("Savings distributed across goals.", "Could not distribute savings.") {
+            repository.autoDistributeSavings()
+        }
+
+    private fun saveGoalChange(
+        success: String,
+        failure: String,
+        change: suspend () -> Unit,
+    ): Long? {
+        if (goalSave?.state == GoalSaveState.Saving) return null
+        val id = (goalSave?.id ?: 0L) + 1
+        goalSave = GoalSave(id, GoalSaveState.Saving)
+        viewModelScope.launch {
+            val result = runCatching { change() }
+            val error = result.exceptionOrNull()
+            goalSave = GoalSave(id, if (error == null) GoalSaveState.Succeeded else GoalSaveState.Failed)
+            if (error is CancellationException) throw error
+            messages.emit(if (error == null) success else error.message ?: failure)
+        }
+        return id
     }
 
     fun recordAssetSnapshot(date: String, note: String) {
@@ -557,6 +577,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         val trimmedBorrower = borrower.trim()
         require(trimmedBorrower.isNotBlank()) { "Borrower cannot be empty." }
         val parsedAmount = parseAmount(amount, "Loan amount")
+        require(parsedAmount.isFinite()) { "Loan amount must be a number." }
         require(parsedAmount != 0.0) { "Loan amount cannot be zero." }
         return Loan(
             amount = parsedAmount,
@@ -577,7 +598,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         val trimmedName = name.trim()
         require(trimmedName.isNotBlank()) { "Goal name cannot be empty." }
         val parsedTarget = parseAmount(targetAmount, "Target amount")
-        require(parsedTarget > 0.0) { "Target amount must be greater than zero." }
+        require(parsedTarget.isFinite() && parsedTarget > 0.0) { "Target amount must be greater than zero." }
         val normalizedPriority = priority.takeIf { it in setOf("High", "Medium", "Low") } ?: "Medium"
         return SavingsGoal(
             name = trimmedName,

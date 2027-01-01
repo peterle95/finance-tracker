@@ -9,6 +9,7 @@ import com.peterle95.financetracker.domain.TransactionDraft
 import com.peterle95.financetracker.domain.TransactionUiLogic
 import com.peterle95.financetracker.domain.TransactionType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -16,6 +17,20 @@ import org.junit.Test
 import java.time.YearMonth
 
 class TransactionUiLogicTest {
+    @Test
+    fun payNextMonthIsOptInAndResetsWhenChangingType() {
+        val home = CategoryOption(CategoryOwner(TransactionType.Expense, "food", CategoryScope.Home), "Food")
+        val draft = TransactionDraft().selectCategory(home, CategoryScope.Home, "content://finance.test/tree/one")
+        assertFalse(draft.isBnpl)
+
+        val income = draft.copy(isBnpl = true).changeType(TransactionType.Income)
+        val expense = income.changeType(TransactionType.Expense)
+        assertFalse(income.isBnpl)
+        assertFalse(expense.isBnpl)
+        assertNull(expense.selectedCategory(listOf(home)))
+        assertEquals(draft.transactionId, expense.transactionId)
+    }
+
     @Test
     fun normalExpenseKeepsSelectedDate() {
         val dates = TransactionUiLogic.bookingDatesFor(
@@ -127,6 +142,17 @@ class TransactionUiLogicTest {
     }
 
     @Test
+    fun listKeysKeepIdenticalAndCrossOwnerDuplicatesDistinct() {
+        val home = rows.first().copy(owner = CategoryOwner(TransactionType.Expense, "food", CategoryScope.Home))
+        val travel = home.copy(owner = CategoryOwner(TransactionType.Expense, "travel-food", CategoryScope.Travel))
+        val transactions = listOf(home, home, travel)
+        val keys = TransactionUiLogic.listKeys(transactions)
+
+        assertEquals(3, keys.distinct().size)
+        assertEquals(keys, TransactionUiLogic.listKeys(listOf(rows.last()) + transactions).drop(1))
+    }
+
+    @Test
     fun monthAndCategoryFiltersCombine() {
         val filtered = TransactionUiLogic.filterTransactions(
             transactions = rows,
@@ -137,6 +163,19 @@ class TransactionUiLogicTest {
         )
 
         assertEquals(listOf("bnpl"), filtered.map { it.uiKey })
+    }
+
+    @Test
+    fun searchMatchesDescriptionAndCategoryCaseInsensitively() {
+        val filtered = TransactionUiLogic.filterTransactions(
+            transactions = rows,
+            selectedMonthKey = TransactionUiLogic.ALL_MONTHS_KEY,
+            categoryFilter = "",
+            typeFilter = null,
+            searchText = "  fOoD ",
+        )
+
+        assertEquals(listOf("bnpl", "june-food"), filtered.map { it.uiKey })
     }
 
     @Test

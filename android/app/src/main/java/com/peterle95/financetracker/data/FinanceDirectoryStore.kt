@@ -105,7 +105,10 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
         prepareMutation()
         val changes = mutableMapOf<String, JsonElement>(CATEGORIES_FILE to readObject(CATEGORIES_FILE))
         val location = findTransaction(exportId, changes, sourceOwner)
-        val updated = JsonArray(location.rows.filterNot { it.idOrNull() == exportId })
+        val updated = assignTransactionIds(
+            location.filename,
+            JsonArray(location.rows.filterNot { it.idOrNull() == exportId }),
+        )
         writeVerified(location.filename, updated)
         changes[location.filename] = updated
         publishLatest(changes)
@@ -153,12 +156,19 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
             behaviorDate?.takeIf { it.isNotBlank() }?.let { put("behavior_date", it) }
         }
         if (targetFilename == source.filename) {
-            changes[source.filename] = JsonArray(source.rows.map { if (it.idOrNull() == exportId) replacement else it })
+            changes[source.filename] = assignTransactionIds(
+                source.filename,
+                JsonArray(source.rows.map { if (it.idOrNull() == exportId) replacement else it }),
+            )
             writeVerified(source.filename, changes.getValue(source.filename))
         } else {
-            val destination = readArray(targetFilename).filterNot { it.idOrNull() == exportId } + replacement
-            changes[targetFilename] = JsonArray(destination)
-            changes[source.filename] = JsonArray(source.rows.filterNot { it.idOrNull() == exportId })
+            val destination = readRawArray(targetFilename)
+            require(destination.none { it.idOrNull() == exportId }) { DUPLICATE_TRANSACTION_ID }
+            changes[targetFilename] = assignTransactionIds(targetFilename, JsonArray(destination + replacement))
+            changes[source.filename] = assignTransactionIds(
+                source.filename,
+                JsonArray(source.rows.filterNot { it.idOrNull() == exportId }),
+            )
             writeVerified(targetFilename, changes.getValue(targetFilename))
             writeVerified(source.filename, changes.getValue(source.filename))
         }
@@ -537,21 +547,25 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
             val filename = transactionFilename(expectedOwner.type, expectedOwner.fileKey)
             val movedMessage = "Transaction moved or was removed. Reload and reopen it before making changes."
             require(owners[filename] == expectedOwner) { movedMessage }
-            val rows = readArray(filename)
-            require(rows.any { it.idOrNull() == id }) { movedMessage }
-            changes[filename] = rows
+            val rows = readRawArray(filename)
+            val matches = rows.count { it.idOrNull() == id }
+            require(matches > 0) { movedMessage }
+            require(matches == 1) { DUPLICATE_TRANSACTION_ID }
             return TransactionLocation(filename, rows, expectedOwner)
         }
-        val homeFiles = owners.filterValues { it.scope == CategoryScope.Home }.keys
-        val hint = homeFiles.firstOrNull { filename ->
-            (loadedFiles[filename] as? JsonArray)?.any { it.idOrNull() == id } == true
+        var location: TransactionLocation? = null
+        for ((filename, owner) in owners) {
+            if (owner.scope != CategoryScope.Home) continue
+            val rows = readRawArray(filename)
+            val matches = rows.count { it.idOrNull() == id }
+            if (matches > 0) {
+                require(matches == 1 && location == null) { DUPLICATE_TRANSACTION_ID }
+                location = TransactionLocation(filename, rows, owner)
+            } else if ((loadedFiles[filename] as? JsonArray)?.any { it.idOrNull() == id } == true) {
+                changes[filename] = rows
+            }
         }
-        for (filename in listOfNotNull(hint) + homeFiles.filterNot { it == hint }) {
-            val rows = readArray(filename)
-            changes[filename] = rows
-            if (rows.any { it.idOrNull() == id }) return TransactionLocation(filename, rows, owners.getValue(filename))
-        }
-        error("Transaction not found.")
+        return location ?: error("Transaction not found.")
     }
 
     private suspend fun categoryRecord(
@@ -798,6 +812,8 @@ class FinanceDirectoryStore(private val directory: FinanceDirectory) {
     private data class TransactionLocation(val filename: String, val rows: List<JsonElement>, val owner: CategoryOwner)
 
     companion object {
+        private const val DUPLICATE_TRANSACTION_ID =
+            "Multiple transactions have this JSON id. Resolve the duplicate before making changes."
         private const val LEGACY_FILE = "finance_data.json"
         private const val CATEGORIES_FILE = "categories.json"
         private const val BUDGET_FILE = "budget.json"

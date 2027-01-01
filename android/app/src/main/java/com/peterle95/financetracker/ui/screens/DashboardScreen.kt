@@ -1,32 +1,29 @@
 package com.peterle95.financetracker.ui.screens
 
-import android.graphics.Paint
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,999 +32,440 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.peterle95.financetracker.domain.BarBreakdownMode
-import com.peterle95.financetracker.domain.CategoryOption
-import com.peterle95.financetracker.domain.CategoryOwner
+import com.peterle95.financetracker.domain.BudgetMath
+import com.peterle95.financetracker.domain.BudgetReport
+import com.peterle95.financetracker.domain.BudgetSettings
 import com.peterle95.financetracker.domain.CategoryScope
+import com.peterle95.financetracker.domain.CategoryState
 import com.peterle95.financetracker.domain.ChartDisplayMode
-import com.peterle95.financetracker.domain.ChartEntry
-import com.peterle95.financetracker.domain.ChartSeries
 import com.peterle95.financetracker.domain.DashboardCharts
-import com.peterle95.financetracker.domain.DayOfWeekChartModel
 import com.peterle95.financetracker.domain.FinanceAggregator
-import com.peterle95.financetracker.domain.HistoricalBarChartModel
-import com.peterle95.financetracker.domain.LineChartModel
-import com.peterle95.financetracker.domain.PieChartModel
+import com.peterle95.financetracker.domain.FinanceTotals
+import com.peterle95.financetracker.domain.FinanceTransaction
+import com.peterle95.financetracker.domain.NetWorthMath
 import com.peterle95.financetracker.domain.ReportDateMode
 import com.peterle95.financetracker.domain.ReportScope
-import com.peterle95.financetracker.domain.SpendingPaceChartModel
 import com.peterle95.financetracker.domain.TransactionType
+import com.peterle95.financetracker.domain.TransactionUiLogic
 import com.peterle95.financetracker.ui.FinanceViewModel
-import com.peterle95.financetracker.ui.components.CategoryDropdown
-import com.peterle95.financetracker.ui.components.MetricCard
+import com.peterle95.financetracker.ui.components.Badge
+import com.peterle95.financetracker.ui.components.Caption
+import com.peterle95.financetracker.ui.components.ChartKeys
+import com.peterle95.financetracker.ui.components.DonutChart
+import com.peterle95.financetracker.ui.components.GlyphButton
+import com.peterle95.financetracker.ui.components.MetricLabel
+import com.peterle95.financetracker.ui.components.PageHeading
+import com.peterle95.financetracker.ui.components.Panel
+import com.peterle95.financetracker.ui.components.Picker
+import com.peterle95.financetracker.ui.components.ProgressTrack
 import com.peterle95.financetracker.ui.components.ReportScopeDropdown
+import com.peterle95.financetracker.ui.components.SectionHeading
+import com.peterle95.financetracker.ui.components.Segments
+import com.peterle95.financetracker.ui.components.TextAction
+import com.peterle95.financetracker.ui.components.TransactionEntry
+import com.peterle95.financetracker.ui.components.TrendChart
 import com.peterle95.financetracker.ui.components.money
+import com.peterle95.financetracker.ui.components.pageGap
+import com.peterle95.financetracker.ui.components.pagePad
+import com.peterle95.financetracker.ui.components.pagePadding
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
-private enum class DashboardChartStyle(val label: String) {
-    Pie("Pie Chart"),
-    HistoricalBar("Historical Bar Chart"),
-    Line("Line Chart"),
-    DayOfWeek("Day-of-Week Heatmap"),
-    SpendingPace("Spending Pace"),
-}
-
-private val chartColors = listOf(
-    Color(0xFF2563EB),
-    Color(0xFFDC2626),
-    Color(0xFF16A34A),
-    Color(0xFFF59E0B),
-    Color(0xFF7C3AED),
-    Color(0xFF0891B2),
-    Color(0xFFDB2777),
-    Color(0xFF65A30D),
-    Color(0xFF9333EA),
-    Color(0xFFEA580C),
-)
-
-private val chartViolet = Color(0xFF8250C4)
+private val dayFormat = DateTimeFormatter.ofPattern("EEEE, MMMM d, uuuu", Locale.US)
+private val fullMonthFormat = DateTimeFormatter.ofPattern("MMMM uuuu", Locale.US)
+private val monthFormat = DateTimeFormatter.ofPattern("MMMM", Locale.US)
+private val monthAbbreviation = DateTimeFormatter.ofPattern("MMM", Locale.US)
+private val quickPeriods = listOf(3, 6, 12)
 
 @Composable
 fun DashboardScreen(
     viewModel: FinanceViewModel,
+    onBudget: () -> Unit = {},
+    onTransactions: () -> Unit = {},
+    onEdit: (FinanceTransaction) -> Unit = {},
 ) {
     val transactions by viewModel.transactions.collectAsState()
-    val budgetSettings by viewModel.budgetSettings.collectAsState()
-    val sharedDefaults by viewModel.budgetSettingsModel.collectAsState()
+    val budgetJson by viewModel.budgetSettings.collectAsState()
+    val settings by viewModel.budgetSettingsModel.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val travelMode by viewModel.travelMode.collectAsState()
     var scopeOverride by rememberSaveable { mutableStateOf<ReportScope?>(null) }
     val scope = scopeOverride ?: travelMode.defaultReportingScope
-    val nowMonth = remember { YearMonth.now() }
-    val currentMonth = nowMonth.toString()
-    val defaultStartMonth = remember(sharedDefaults.defaultRanges.reportHistoryMonths) {
-        nowMonth.minusMonths(sharedDefaults.defaultRanges.reportHistoryMonths.toLong()).toString()
+    val today = LocalDate.now()
+    val month = YearMonth.from(today)
+    var options by rememberSaveable(settings.defaultBehaviors, settings.defaultRanges, month) {
+        mutableStateOf(DashboardOptions(settings, month))
     }
-    val dashboard = remember(transactions, budgetSettings, nowMonth) {
-        FinanceAggregator.buildDashboardSummary(transactions, budgetSettings, nowMonth)
-    }
-    val activity = remember(transactions, budgetSettings, nowMonth, scope) {
-        FinanceAggregator.buildInsightsSummary(transactions, budgetSettings, nowMonth, scope = scope).totals
-    }
-    val lineCategories = categories.options.filter {
-        it.owner.type == TransactionType.Expense && scope.includes(it.owner.scope)
-    }
-    val qualifyCategories = categories.options.any { it.owner.scope == CategoryScope.Travel }
-
-    var chartStyle by remember(sharedDefaults.defaultBehaviors.reportView) {
-        mutableStateOf(
-            when (sharedDefaults.defaultBehaviors.reportView) {
-                "history" -> DashboardChartStyle.HistoricalBar
-                "line" -> DashboardChartStyle.Line
-                "heatmap" -> DashboardChartStyle.DayOfWeek
-                "pace" -> DashboardChartStyle.SpendingPace
-                else -> DashboardChartStyle.Pie
-            },
-        )
-    }
-    var reportDateMode by remember(sharedDefaults.defaultBehaviors.reportDateBasis) {
-        mutableStateOf(
-            if (sharedDefaults.defaultBehaviors.reportDateBasis == "behavior") {
-                ReportDateMode.BNPL
-            } else {
-                ReportDateMode.Normal
-            },
-        )
-    }
-    var dataType by remember(sharedDefaults.defaultBehaviors.reportType) {
-        mutableStateOf(TransactionType.fromLabel(sharedDefaults.defaultBehaviors.reportType))
-    }
-
-    var pieMonth by remember { mutableStateOf(currentMonth) }
-    var pieRange by remember { mutableStateOf(false) }
-    var pieStartMonth by remember { mutableStateOf(defaultStartMonth) }
-    var pieEndMonth by remember { mutableStateOf(currentMonth) }
-    var pieDisplayMode by remember { mutableStateOf(ChartDisplayMode.Value) }
-    var sortPie by remember { mutableStateOf(true) }
-    var showBudgetStatus by remember { mutableStateOf(false) }
-
-    var includeFixedCosts by remember(sharedDefaults.defaultBehaviors.reportIncludeRecurring) {
-        mutableStateOf(sharedDefaults.defaultBehaviors.reportIncludeRecurring)
-    }
-    var includeBaseIncome by remember(sharedDefaults.defaultBehaviors.reportIncludeRecurring) {
-        mutableStateOf(sharedDefaults.defaultBehaviors.reportIncludeRecurring)
-    }
-    var barMonths by remember(sharedDefaults.defaultRanges.reportHistoryMonths) {
-        mutableStateOf(sharedDefaults.defaultRanges.reportHistoryMonths.toString())
-    }
-    var showBarLabels by remember(sharedDefaults.defaultBehaviors.reportShowHistoryLabels) {
-        mutableStateOf(sharedDefaults.defaultBehaviors.reportShowHistoryLabels)
-    }
-    var barBreakdownMode by remember(sharedDefaults.defaultBehaviors.reportHistoryMode) {
-        mutableStateOf(
-            when (sharedDefaults.defaultBehaviors.reportHistoryMode) {
-                "flexible" -> BarBreakdownMode.Flexible
-                "over-under" -> BarBreakdownMode.OverUnder
-                else -> BarBreakdownMode.Total
-            },
-        )
-    }
-    var barDisplayMode by remember(sharedDefaults.defaultBehaviors.reportHistoryDisplay) {
-        mutableStateOf(
-            if (sharedDefaults.defaultBehaviors.reportHistoryDisplay == "percentage") {
-                ChartDisplayMode.Percentage
-            } else {
-                ChartDisplayMode.Value
-            },
-        )
-    }
-
-    var lineStartMonth by remember(sharedDefaults.defaultRanges.reportLineMonths) {
-        mutableStateOf(nowMonth.minusMonths(sharedDefaults.defaultRanges.reportLineMonths.toLong()).toString())
-    }
-    var lineEndMonth by remember { mutableStateOf(currentMonth) }
-    var selectedLineCategories by remember { mutableStateOf<Set<CategoryOwner>>(emptySet()) }
-
-    var dowMonths by remember(sharedDefaults.defaultRanges.reportHistoryMonths) {
-        mutableStateOf(sharedDefaults.defaultRanges.reportHistoryMonths.toString())
-    }
-    var paceMonth by remember { mutableStateOf(currentMonth) }
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Dashboard", style = MaterialTheme.typography.headlineMedium)
-                Text(dashboard.currentMonth, style = MaterialTheme.typography.titleMedium)
-                ReportScopeDropdown(scope) { scopeOverride = it }
-            }
+    var showOptions by rememberSaveable { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    val showNotice: (String) -> Unit = { notice = ((notice?.first ?: 0) + 1) to it }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(2_400)
+            notice = null
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricCard("Income", money(activity.income), Modifier.weight(1f))
-                MetricCard("Expenses", money(activity.expenses), Modifier.weight(1f))
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricCard(
-                    "Flexible Balance",
-                    money(dashboard.net),
-                    Modifier.weight(1f),
-                    if (dashboard.net <= 0.0) MaterialTheme.colorScheme.error else Color.Unspecified,
-                )
-                dashboard.balanceEstimate?.let {
-                    MetricCard("Net Worth", money(it), Modifier.weight(1f))
-                } ?: MetricCard(
-                    "Daily Budget",
-                    money(dashboard.remainingDailyBudget),
-                    Modifier.weight(1f),
-                    if (dashboard.remainingDailyBudget <= 0.0) MaterialTheme.colorScheme.error else Color.Unspecified,
-                )
-            }
-        }
-        if (dashboard.balanceEstimate != null) {
+    }
+    val totals = remember(transactions, budgetJson, month, scope) {
+        FinanceAggregator.buildInsightsSummary(transactions, budgetJson, month, scope = scope).totals
+    }
+    val prior = remember(transactions, budgetJson, month, scope) {
+        FinanceAggregator.buildInsightsSummary(transactions, budgetJson, month.minusMonths(1), scope = scope).totals
+    }
+    val budget = remember(transactions, settings, month, today) {
+        BudgetMath.generateDailyBudgetReport(
+            settings, transactions, month.toString(),
+            includeNegativeCarryover = settings.defaultBehaviors.includeNegativeCarryover,
+            carryoverMonths = settings.defaultRanges.carryoverMonths,
+            today = today,
+        )
+    }
+    val recent = remember(transactions, month, scope) {
+        TransactionUiLogic.filterTransactions(transactions, month.toString(), "", null, "", scope).take(4)
+    }
+    val qualifyCategories = remember(categories, transactions) {
+        categories.options.any { it.owner.scope == CategoryScope.Travel } ||
+            transactions.any { it.scope == CategoryScope.Travel }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = pagePadding(),
+            verticalArrangement = Arrangement.spacedBy(pageGap()),
+        ) {
             item {
-                MetricCard(
-                    "Daily Budget",
-                    money(dashboard.remainingDailyBudget),
-                    Modifier.fillMaxWidth(),
-                    if (dashboard.remainingDailyBudget <= 0.0) MaterialTheme.colorScheme.error else Color.Unspecified,
+                PageHeading("Dashboard", today.format(dayFormat)) {
+                    ReportScopeDropdown(scope) {
+                        scopeOverride = it
+                        options = options.copy(lineCategories = emptySet())
+                        notice = null
+                    }
+                }
+            }
+            item {
+                DashboardMetrics(
+                    totals, prior, month, budget.remainingFlexibleBudget,
+                    NetWorthMath.currentNetWorth(settings).takeIf { settings.balances.hasAnyBalanceField },
                 )
             }
-        }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text("Charts", style = MaterialTheme.typography.titleLarge)
-                    MaterialTheme(
-                        colorScheme = MaterialTheme.colorScheme.copy(primary = chartViolet),
-                    ) {
-                        CategoryDropdown(
-                            label = "Chart Style",
-                            selected = chartStyle.label,
-                            categories = DashboardChartStyle.entries.map { it.label },
-                            onSelected = { selected ->
-                                chartStyle = DashboardChartStyle.entries.first { it.label == selected }
-                            },
-                        )
+            item {
+                DashboardChartCard(
+                    options, today, transactions, budgetJson, settings, categories, scope,
+                    qualifyCategories, onOptions = { showOptions = true },
+                    onChange = {
+                        options = it
+                        notice = null
+                    },
+                    onInspect = showNotice,
+                )
+            }
+            item { DailyBudgetCard(budget, onBudget) }
+            if (options.style != DashboardChartStyle.Pie) {
+                item {
+                    val spending = remember(transactions, budgetJson, month, scope) {
+                        DashboardCharts.buildPieChart(
+                            transactions, budgetJson, month.toString(), type = TransactionType.Expense,
+                            includeFixedCosts = false, includeBaseIncome = false, showBudgetStatus = false,
+                            sortByValue = true, dateMode = ReportDateMode.Normal, scope = scope,
+                        ).entries.map { it.label to it.value }
                     }
-                    ChipRow(
-                        label = "Transaction Filter",
-                        options = ReportDateMode.entries.toList(),
-                        selected = reportDateMode,
-                        labelFor = { it.label },
-                        onSelected = { reportDateMode = it },
-                    )
-                    if (chartStyle == DashboardChartStyle.Pie || chartStyle == DashboardChartStyle.HistoricalBar) {
-                        ChipRow(
-                            label = "Data Type",
-                            options = TransactionType.entries.toList(),
-                            selected = dataType,
-                            labelFor = { it.label },
-                            onSelected = { dataType = it },
-                        )
+                    Panel {
+                        SectionHeading("Top spending") { Caption(month.format(monthFormat)) }
+                        DonutChart(spending)
                     }
-
-                    when (chartStyle) {
-                        DashboardChartStyle.Pie -> {
-                            PieControls(
-                                pieRange = pieRange,
-                                onPieRangeChange = { pieRange = it },
-                                pieMonth = pieMonth,
-                                onPieMonthChange = { pieMonth = it },
-                                pieStartMonth = pieStartMonth,
-                                onPieStartMonthChange = { pieStartMonth = it },
-                                pieEndMonth = pieEndMonth,
-                                onPieEndMonthChange = { pieEndMonth = it },
-                                displayMode = pieDisplayMode,
-                                onDisplayModeChange = { pieDisplayMode = it },
-                                sortPie = sortPie,
-                                onSortPieChange = { sortPie = it },
-                                includeFixedCosts = includeFixedCosts,
-                                onIncludeFixedCostsChange = { includeFixedCosts = it },
-                                includeBaseIncome = includeBaseIncome,
-                                onIncludeBaseIncomeChange = { includeBaseIncome = it },
-                                showBudgetStatus = showBudgetStatus,
-                                onShowBudgetStatusChange = { showBudgetStatus = it },
-                                dataType = dataType,
-                                includeRecurringOptions = scope.includesRecurring,
-                            )
-                            ChartResult(
-                                result = runCatching {
-                                    DashboardCharts.buildPieChart(
-                                        transactions = transactions,
-                                        budgetSettings = budgetSettings,
-                                        month = if (pieRange) pieStartMonth else pieMonth,
-                                        rangeEndMonth = if (pieRange) pieEndMonth else null,
-                                        type = dataType,
-                                        includeFixedCosts = includeFixedCosts,
-                                        includeBaseIncome = includeBaseIncome,
-                                        showBudgetStatus = showBudgetStatus,
-                                        sortByValue = sortPie,
-                                        dateMode = reportDateMode,
-                                        scope = scope,
-                                    )
-                                },
-                            ) { PieChart(it, pieDisplayMode) }
-                        }
-
-                        DashboardChartStyle.HistoricalBar -> {
-                            val effectiveBarBreakdownMode =
-                                if (barBreakdownMode == BarBreakdownMode.Categories) {
-                                    BarBreakdownMode.Total
-                                } else {
-                                    barBreakdownMode
-                                }
-                            BarControls(
-                                months = barMonths,
-                                onMonthsChange = { barMonths = it },
-                                showLabels = showBarLabels,
-                                onShowLabelsChange = { showBarLabels = it },
-                                breakdownMode = effectiveBarBreakdownMode,
-                                onBreakdownModeChange = { barBreakdownMode = it },
-                                displayMode = barDisplayMode,
-                                onDisplayModeChange = { barDisplayMode = it },
-                                includeFixedCosts = includeFixedCosts,
-                                onIncludeFixedCostsChange = { includeFixedCosts = it },
-                                includeBaseIncome = includeBaseIncome,
-                                onIncludeBaseIncomeChange = { includeBaseIncome = it },
-                                dataType = dataType,
-                                includeRecurringOptions = scope.includesRecurring,
-                            )
-                            ChartResult(
-                                result = runCatching {
-                                    DashboardCharts.buildHistoricalBarChart(
-                                        transactions = transactions,
-                                        budgetSettings = budgetSettings,
-                                        categories = categories,
-                                        numMonths = barMonths.toIntOrNull()?.coerceAtLeast(2) ?: 6,
-                                        endMonth = nowMonth,
-                                        type = dataType,
-                                        includeFixedCosts = includeFixedCosts,
-                                        includeBaseIncome = includeBaseIncome,
-                                        breakdownMode = effectiveBarBreakdownMode,
-                                        displayMode = barDisplayMode,
-                                        dateMode = reportDateMode,
-                                        scope = scope,
-                                    )
-                                },
-                            ) {
-                                BarChart(
-                                    model = it,
-                                    breakdownMode = effectiveBarBreakdownMode,
-                                    showLabels = showBarLabels,
-                                    onCycleBreakdown = {
-                                        barBreakdownMode = effectiveBarBreakdownMode.next()
-                                    },
-                                    onToggleDisplayMode = {
-                                        if (effectiveBarBreakdownMode != BarBreakdownMode.Total) {
-                                            barDisplayMode = barDisplayMode.toggled()
-                                        }
-                                    },
-                                )
-                            }
-                        }
-
-                        DashboardChartStyle.Line -> {
-                            LineControls(
-                                startMonth = lineStartMonth,
-                                onStartMonthChange = { lineStartMonth = it },
-                                endMonth = lineEndMonth,
-                                onEndMonthChange = { lineEndMonth = it },
-                                categories = lineCategories,
-                                selectedCategories = selectedLineCategories,
-                                labelFor = { scope.categoryLabel(it.name, it.owner.scope, qualifyCategories) },
-                                onToggleCategory = { category ->
-                                    selectedLineCategories = if (category in selectedLineCategories) {
-                                        selectedLineCategories - category
-                                    } else {
-                                        selectedLineCategories + category
-                                    }
-                                },
-                            )
-                            ChartResult(
-                                result = runCatching {
-                                    DashboardCharts.buildLineChart(
-                                        transactions = transactions,
-                                        startMonth = lineStartMonth,
-                                        endMonth = lineEndMonth,
-                                        selectedCategories = emptySet(),
-                                        dateMode = reportDateMode,
-                                        scope = scope,
-                                        selectedCategoryOwners = selectedLineCategories,
-                                        qualifyCategories = qualifyCategories,
-                                    )
-                                },
-                            ) { LineChart(it) }
-                        }
-
-                        DashboardChartStyle.DayOfWeek -> {
-                            SmallNumberField("Months of History", dowMonths, onValueChange = { dowMonths = it })
-                            ChartResult(
-                                result = runCatching {
-                                    DashboardCharts.buildDayOfWeekChart(
-                                        transactions = transactions,
-                                        monthsBack = dowMonths.toIntOrNull()?.coerceAtLeast(1) ?: 3,
-                                        today = LocalDate.now(),
-                                        dateMode = reportDateMode,
-                                        scope = scope,
-                                    )
-                                },
-                            ) { DayOfWeekChart(it) }
-                        }
-
-                        DashboardChartStyle.SpendingPace -> {
-                            SmallNumberField("Month", paceMonth, onValueChange = { paceMonth = it })
-                            ChartResult(
-                                result = runCatching {
-                                    DashboardCharts.buildSpendingPaceChart(
-                                        transactions = transactions,
-                                        budgetSettings = budgetSettings,
-                                        month = paceMonth,
-                                        today = LocalDate.now(),
-                                        dateMode = reportDateMode,
-                                        scope = scope,
-                                    )
-                                },
-                            ) { SpendingPaceChart(it) }
+                }
+            }
+            item {
+                Panel {
+                    SectionHeading("Recent transactions") { TextAction("View all", onTransactions) }
+                    if (recent.isEmpty()) {
+                        Caption("No activity.")
+                    } else {
+                        recent.forEachIndexed { index, transaction ->
+                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            TransactionEntry(transaction) { onEdit(transaction) }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PieControls(
-    pieRange: Boolean,
-    onPieRangeChange: (Boolean) -> Unit,
-    pieMonth: String,
-    onPieMonthChange: (String) -> Unit,
-    pieStartMonth: String,
-    onPieStartMonthChange: (String) -> Unit,
-    pieEndMonth: String,
-    onPieEndMonthChange: (String) -> Unit,
-    displayMode: ChartDisplayMode,
-    onDisplayModeChange: (ChartDisplayMode) -> Unit,
-    sortPie: Boolean,
-    onSortPieChange: (Boolean) -> Unit,
-    includeFixedCosts: Boolean,
-    onIncludeFixedCostsChange: (Boolean) -> Unit,
-    includeBaseIncome: Boolean,
-    onIncludeBaseIncomeChange: (Boolean) -> Unit,
-    showBudgetStatus: Boolean,
-    onShowBudgetStatusChange: (Boolean) -> Unit,
-    dataType: TransactionType,
-    includeRecurringOptions: Boolean,
-) {
-    ChipRow(
-        label = "Period",
-        options = listOf(false, true),
-        selected = pieRange,
-        labelFor = { if (it) "Range" else "Month" },
-        onSelected = onPieRangeChange,
-    )
-    if (pieRange) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallNumberField("From", pieStartMonth, onPieStartMonthChange, Modifier.weight(1f))
-            SmallNumberField("To", pieEndMonth, onPieEndMonthChange, Modifier.weight(1f))
-        }
-    } else {
-        SmallNumberField("Month", pieMonth, onPieMonthChange)
-    }
-    ChipRow(
-        label = "Display",
-        options = ChartDisplayMode.entries.toList(),
-        selected = displayMode,
-        labelFor = { if (it == ChartDisplayMode.Value) "Euro" else "Percent" },
-        onSelected = onDisplayModeChange,
-    )
-    BooleanOption("Sort by Value", sortPie, onSortPieChange)
-    if (includeRecurringOptions) IncludeBaseOptions(
-        type = dataType,
-        includeFixedCosts = includeFixedCosts,
-        onIncludeFixedCostsChange = onIncludeFixedCostsChange,
-        includeBaseIncome = includeBaseIncome,
-        onIncludeBaseIncomeChange = onIncludeBaseIncomeChange,
-    )
-    if (includeRecurringOptions && dataType == TransactionType.Expense && !pieRange) {
-        BooleanOption("Show Budget Status", showBudgetStatus, onShowBudgetStatusChange)
-    }
-}
-
-@Composable
-private fun BarControls(
-    months: String,
-    onMonthsChange: (String) -> Unit,
-    showLabels: Boolean,
-    onShowLabelsChange: (Boolean) -> Unit,
-    breakdownMode: BarBreakdownMode,
-    onBreakdownModeChange: (BarBreakdownMode) -> Unit,
-    displayMode: ChartDisplayMode,
-    onDisplayModeChange: (ChartDisplayMode) -> Unit,
-    includeFixedCosts: Boolean,
-    onIncludeFixedCostsChange: (Boolean) -> Unit,
-    includeBaseIncome: Boolean,
-    onIncludeBaseIncomeChange: (Boolean) -> Unit,
-    dataType: TransactionType,
-    includeRecurringOptions: Boolean,
-) {
-    SmallNumberField("Number of Months", months, onMonthsChange)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(
-            onClick = {
-                onBreakdownModeChange(breakdownMode.next())
-            },
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = chartViolet),
-            border = BorderStroke(1.dp, chartViolet),
-        ) {
-            Text("View: ${breakdownMode.label}")
-        }
-        OutlinedButton(
-            onClick = {
-                onDisplayModeChange(displayMode.toggled())
-            },
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = chartViolet),
-            border = BorderStroke(1.dp, chartViolet),
-        ) {
-            Text("Display: ${displayMode.label}")
-        }
-    }
-    BooleanOption("Show Bar Labels", showLabels, onShowLabelsChange)
-    if (includeRecurringOptions) IncludeBaseOptions(
-        type = dataType,
-        includeFixedCosts = includeFixedCosts,
-        onIncludeFixedCostsChange = onIncludeFixedCostsChange,
-        includeBaseIncome = includeBaseIncome,
-        onIncludeBaseIncomeChange = onIncludeBaseIncomeChange,
-    )
-}
-
-@Composable
-private fun LineControls(
-    startMonth: String,
-    onStartMonthChange: (String) -> Unit,
-    endMonth: String,
-    onEndMonthChange: (String) -> Unit,
-    categories: List<CategoryOption>,
-    selectedCategories: Set<CategoryOwner>,
-    labelFor: (CategoryOption) -> String,
-    onToggleCategory: (CategoryOwner) -> Unit,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SmallNumberField("From", startMonth, onStartMonthChange, Modifier.weight(1f))
-        SmallNumberField("To", endMonth, onEndMonthChange, Modifier.weight(1f))
-    }
-    Text("Categories (${categories.count { it.owner in selectedCategories }})", style = MaterialTheme.typography.labelLarge)
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        categories.forEach { category ->
-            FilterChip(
-                selected = category.owner in selectedCategories,
-                onClick = { onToggleCategory(category.owner) },
-                colors = chartFilterChipColors(),
-                label = { Text(labelFor(category)) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun IncludeBaseOptions(
-    type: TransactionType,
-    includeFixedCosts: Boolean,
-    onIncludeFixedCostsChange: (Boolean) -> Unit,
-    includeBaseIncome: Boolean,
-    onIncludeBaseIncomeChange: (Boolean) -> Unit,
-) {
-    if (type == TransactionType.Expense) {
-        BooleanOption("Include Fixed Costs", includeFixedCosts, onIncludeFixedCostsChange)
-    } else {
-        BooleanOption("Include Base Income", includeBaseIncome, onIncludeBaseIncomeChange)
-    }
-}
-
-@Composable
-private fun <T> ChipRow(
-    label: String,
-    options: List<T>,
-    selected: T,
-    labelFor: (T) -> String,
-    onSelected: (T) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            options.forEach { option ->
-                FilterChip(
-                    selected = option == selected,
-                    onClick = { onSelected(option) },
-                    colors = chartFilterChipColors(),
-                    label = { Text(labelFor(option)) },
+        notice?.let { (_, text) ->
+            Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 15.dp)
+                    .widthIn(max = 400.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                shape = RoundedCornerShape(13.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.surface,
+            ) {
+                Text(
+                    text, modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
                 )
             }
         }
     }
-}
 
-@Composable
-private fun chartFilterChipColors() = FilterChipDefaults.filterChipColors(
-    labelColor = chartViolet,
-    selectedContainerColor = chartViolet,
-    selectedLabelColor = Color.White,
-)
-
-@Composable
-private fun BooleanOption(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-        Text(label, style = MaterialTheme.typography.labelLarge)
+    if (showOptions) {
+        DashboardOptionsDialog(
+            initial = options,
+            categories = categories,
+            transactions = transactions,
+            scope = scope,
+            qualifyCategories = qualifyCategories,
+            onDismiss = { showOptions = false },
+            onApply = {
+                options = it
+                notice = null
+                showOptions = false
+            },
+        )
     }
 }
 
 @Composable
-private fun SmallNumberField(
+private fun DashboardMetrics(
+    totals: FinanceTotals,
+    prior: FinanceTotals,
+    month: YearMonth,
+    flexibleBalance: Double,
+    netWorth: Double?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            DashboardMetric("Income", money(totals.income), Modifier.weight(1f).fillMaxHeight()) {
+                ChangeBadge(totals.income, prior.income, month, income = true)
+            }
+            DashboardMetric("Expenses", money(totals.expenses), Modifier.weight(1f).fillMaxHeight()) {
+                ChangeBadge(totals.expenses, prior.expenses, month, income = false)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            DashboardMetric("Flexible balance", money(flexibleBalance), Modifier.weight(1f))
+            DashboardMetric("Net worth", netWorth?.let(::money) ?: "—", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun DashboardMetric(
     label: String,
     value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
+    detail: @Composable ColumnScope.() -> Unit = {},
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        singleLine = true,
-        modifier = modifier.fillMaxWidth(),
+    Panel(modifier, padding = if (pagePad() == 12.dp) 11.dp else 14.dp) {
+        MetricLabel(label)
+        Spacer(Modifier.height(8.dp))
+        StatAmount(value)
+        detail()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChangeBadge(amount: Double, previous: Double, month: YearMonth, income: Boolean) {
+    Spacer(Modifier.height(7.dp))
+    if (previous == 0.0) {
+        Caption("${month.format(monthFormat)} to date")
+        return
+    }
+    val change = (amount / previous - 1.0) * 100.0
+    val up = change >= 0.0
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Badge(
+            String.format(Locale.US, "%.1f%%", abs(change)),
+            tone = if (income == up) 1 else -1,
+            icon = if (up) "TrendingUp" else "TrendingDown",
+        )
+        Caption("vs ${month.minusMonths(1).format(monthAbbreviation)}", Modifier.align(Alignment.CenterVertically))
+    }
+}
+
+@Composable
+private fun StatAmount(value: String, modifier: Modifier = Modifier) {
+    val size = (LocalConfiguration.current.screenWidthDp * 0.0555f).coerceIn(18.9f, 24.2f)
+    Text(
+        value, modifier = modifier,
+        style = MaterialTheme.typography.headlineSmall.copy(
+            fontSize = size.sp, letterSpacing = (-0.045f * size).sp, lineHeight = (size * 1.25f).sp,
+        ),
+        color = MaterialTheme.colorScheme.onSurface,
     )
 }
 
 @Composable
-private fun <T> ChartResult(result: Result<T>, content: @Composable (T) -> Unit) {
-    val value = result.getOrNull()
-    if (value != null) {
-        content(value)
-    } else {
-        Text(result.exceptionOrNull()?.message ?: "Could not build chart.", color = MaterialTheme.colorScheme.error)
-    }
-}
-
-@Composable
-private fun PieChart(model: PieChartModel, displayMode: ChartDisplayMode) {
-    if (model.entries.isEmpty()) {
-        Text("No data for the selected period.")
-        return
-    }
-    Text(model.title, style = MaterialTheme.typography.titleMedium)
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(260.dp),
-    ) {
-        val total = model.entries.sumOf { it.value }
-        if (total <= 0.0) return@Canvas
-        val diameter = min(size.width, size.height) * 0.78f
-        val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
-        var startAngle = -90f
-        model.entries.forEachIndexed { index, entry ->
-            val sweep = (entry.value / total * 360.0).toFloat()
-            drawArc(
-                color = chartColors[index % chartColors.size],
-                startAngle = startAngle,
-                sweepAngle = sweep,
-                useCenter = true,
-                topLeft = topLeft,
-                size = Size(diameter, diameter),
-            )
-            startAngle += sweep
+private fun DailyBudgetCard(report: BudgetReport, onBudget: () -> Unit) {
+    val spent = report.days.sumOf { it.spent }
+    val limit = report.remainingFlexibleBudget + spent
+    Panel {
+        SectionHeading("Daily budget") { TextAction("View budget", onBudget, "ChevronRight") }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatAmount(money(report.adjustedDailyTarget), Modifier.weight(1f, fill = false))
+            Caption("${report.remainingDays} days left")
         }
-    }
-    Legend(entries = model.entries, displayMode = displayMode)
-    model.budgetInfo.forEach {
-        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ProgressTrack(if (limit > 0.0) (spent / limit).toFloat().coerceIn(0f, 1f) else 0f)
+        Caption("${money(spent)} of ${money(limit)} spent")
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BarChart(
-    model: HistoricalBarChartModel,
-    breakdownMode: BarBreakdownMode,
-    showLabels: Boolean,
-    onCycleBreakdown: () -> Unit,
-    onToggleDisplayMode: () -> Unit,
+private fun DashboardChartCard(
+    options: DashboardOptions,
+    today: LocalDate,
+    transactions: List<FinanceTransaction>,
+    budgetJson: JsonObject,
+    settings: BudgetSettings,
+    categories: CategoryState,
+    scope: ReportScope,
+    qualifyCategories: Boolean,
+    onOptions: () -> Unit,
+    onChange: (DashboardOptions) -> Unit,
+    onInspect: (String) -> Unit,
 ) {
-    if (model.series.isEmpty() || model.series.all { series -> series.values.all { it == 0.0 } }) {
-        Text("No data for the selected period.")
-        return
+    val style = options.style
+    val month = YearMonth.from(today)
+    val income = options.type == TransactionType.Income
+    val title = when (style) {
+        DashboardChartStyle.History -> if (income) "Income overview" else "Spending overview"
+        DashboardChartStyle.Pie -> if (income) "Income sources" else "Top spending"
+        DashboardChartStyle.Line -> "Monthly trend"
+        DashboardChartStyle.Heatmap -> "Day of week"
+        DashboardChartStyle.Pace -> "Spending pace"
     }
-    Text(model.title, style = MaterialTheme.typography.titleMedium)
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(280.dp)
-            .pointerInput(breakdownMode, model.displayMode) {
-                detectTapGestures(
-                    onTap = { onCycleBreakdown() },
-                    onLongPress = { onToggleDisplayMode() },
+    Panel {
+        SectionHeading(title) {
+            GlyphButton("SlidersHorizontal", "Chart options", onOptions)
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Picker(
+                style.label, DashboardChartStyle.entries.map { it.label },
+                { onChange(options.selectStyle(DashboardChartStyle.entries[it])) },
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
+            when (style) {
+                DashboardChartStyle.Pie -> Caption(
+                    if (options.pieRange) {
+                        "${shortMonth(options.pieStart)} – ${shortMonth(options.pieEnd)}"
+                    } else {
+                        YearMonth.parse(options.pieMonth).format(fullMonthFormat)
+                    },
+                    Modifier.align(Alignment.CenterVertically),
                 )
-            },
-    ) {
-        drawBarSeries(
-            labels = model.labels,
-            series = model.series,
-            stacked = breakdownMode == BarBreakdownMode.Categories,
-            showLabels = showLabels,
-            displayMode = model.displayMode,
-        )
-    }
-    SeriesLegend(model.series)
-    Text(
-        "Tap the chart to change view. Press and hold to switch between value and percentage.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-private fun BarBreakdownMode.next(): BarBreakdownMode = when (this) {
-    BarBreakdownMode.Total -> BarBreakdownMode.Flexible
-    BarBreakdownMode.Flexible -> BarBreakdownMode.OverUnder
-    BarBreakdownMode.OverUnder -> BarBreakdownMode.Total
-    BarBreakdownMode.Categories -> BarBreakdownMode.Flexible
-}
-
-private fun ChartDisplayMode.toggled(): ChartDisplayMode =
-    if (this == ChartDisplayMode.Value) ChartDisplayMode.Percentage else ChartDisplayMode.Value
-
-@Composable
-private fun LineChart(model: LineChartModel) {
-    if (model.series.isEmpty()) {
-        Text("Select one or more categories with data.")
-        return
-    }
-    Text(model.title, style = MaterialTheme.typography.titleMedium)
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(280.dp),
-    ) {
-        drawLineSeries(model.labels, model.series)
-    }
-    SeriesLegend(model.series)
-}
-
-@Composable
-private fun DayOfWeekChart(model: DayOfWeekChartModel) {
-    if (model.averages.all { it == 0.0 }) {
-        Text("No spending data for this range.")
-        return
-    }
-    Text(model.title, style = MaterialTheme.typography.titleMedium)
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(260.dp),
-    ) {
-        drawBarSeries(
-            labels = model.labels,
-            series = listOf(ChartSeries("Average", model.averages)),
-            stacked = false,
-            showLabels = true,
-            displayMode = ChartDisplayMode.Value,
-        )
-    }
-    Text(
-        model.labels.zip(model.counts).joinToString("  ") { "${it.first}: ${it.second}d" },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun SpendingPaceChart(model: SpendingPaceChartModel) {
-    if (model.days.isEmpty()) {
-        Text("No data yet for this month.")
-        return
-    }
-    Text(model.title, style = MaterialTheme.typography.titleMedium)
-    val series = buildList {
-        add(ChartSeries("Actual Spending", model.cumulativeSpending))
-        model.monthlyBudget?.let { add(ChartSeries("Budget Pace", model.budgetPace)) }
-    }
-    model.monthlyBudget?.let {
-        Text("Monthly budget: ${money(it)}", style = MaterialTheme.typography.bodySmall)
-    }
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(280.dp),
-    ) {
-        drawLineSeries(
-            labels = model.days.map { it.toString() },
-            series = series,
-        )
-    }
-    SeriesLegend(series)
-}
-
-@Composable
-private fun Legend(entries: List<ChartEntry>, displayMode: ChartDisplayMode) {
-    val total = entries.sumOf { it.value }.takeIf { it > 0.0 } ?: 1.0
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        entries.forEachIndexed { index, entry ->
-            LegendRow(
-                color = chartColors[index % chartColors.size],
-                label = entry.label,
-                value = if (displayMode == ChartDisplayMode.Percentage) {
-                    "${entry.value / total * 100.0}".formatOneDecimal() + "%"
-                } else {
-                    money(entry.value)
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SeriesLegend(series: List<ChartSeries>) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        series.forEachIndexed { index, item ->
-            LegendRow(
-                color = chartColors[index % chartColors.size],
-                label = item.label,
-                value = "",
-            )
-        }
-    }
-}
-
-@Composable
-private fun LegendRow(color: Color, label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(12.dp)
-                .background(color),
-        )
-        Text(label, modifier = Modifier.weight(1f))
-        if (value.isNotBlank()) Text(value, style = MaterialTheme.typography.labelLarge)
-    }
-}
-
-private fun DrawScope.drawBarSeries(
-    labels: List<String>,
-    series: List<ChartSeries>,
-    stacked: Boolean,
-    showLabels: Boolean,
-    displayMode: ChartDisplayMode,
-) {
-    val allValues = series.flatMap { it.values } + 0.0
-    val minValue = min(0.0, allValues.minOrNull() ?: 0.0)
-    val maxValue = max(0.0, allValues.maxOrNull() ?: 1.0)
-    val range = (maxValue - minValue).takeIf { it > 0.0 } ?: 1.0
-    val left = 46f
-    val right = size.width - 12f
-    val top = 18f
-    val bottom = size.height - 38f
-    val chartWidth = right - left
-    val chartHeight = bottom - top
-    val zeroY = top + ((maxValue - 0.0) / range).toFloat() * chartHeight
-
-    fun y(value: Double): Float = top + ((maxValue - value) / range).toFloat() * chartHeight
-
-    drawLine(Color(0xFF9CA3AF), Offset(left, top), Offset(left, bottom), strokeWidth = 1.5f)
-    drawLine(Color(0xFF9CA3AF), Offset(left, zeroY), Offset(right, zeroY), strokeWidth = 1.5f)
-    drawText(axisValue(maxValue, displayMode), 4f, top + 10f, Color(0xFF6B7280), 24f, Paint.Align.LEFT)
-    if (minValue < 0.0) drawText(axisValue(minValue, displayMode), 4f, bottom, Color(0xFF6B7280), 24f, Paint.Align.LEFT)
-
-    val count = labels.size.coerceAtLeast(1)
-    val slot = chartWidth / count
-    labels.forEachIndexed { monthIndex, label ->
-        val center = left + slot * monthIndex + slot / 2f
-        if (labels.size <= 8 || monthIndex % 2 == 0) {
-            drawText(label, center, size.height - 10f, Color(0xFF6B7280), 22f, Paint.Align.CENTER)
-        }
-    }
-
-    if (stacked) {
-        labels.indices.forEach { monthIndex ->
-            var positiveBase = 0.0
-            var negativeBase = 0.0
-            val barWidth = slot * 0.56f
-            val x = left + slot * monthIndex + (slot - barWidth) / 2f
-            series.forEachIndexed { seriesIndex, item ->
-                val value = item.values.getOrElse(monthIndex) { 0.0 }
-                val start = if (value >= 0.0) positiveBase else negativeBase
-                val end = start + value
-                if (value >= 0.0) positiveBase = end else negativeBase = end
-                drawRect(
-                    color = chartColors[seriesIndex % chartColors.size],
-                    topLeft = Offset(x, min(y(start), y(end))),
-                    size = Size(barWidth, abs(y(end) - y(start)).coerceAtLeast(1f)),
+                DashboardChartStyle.Pace -> Caption(
+                    YearMonth.parse(options.paceMonth).format(fullMonthFormat),
+                    Modifier.align(Alignment.CenterVertically),
+                )
+                else -> Segments(
+                    listOf("3M", "6M", "1Y"),
+                    quickPeriods.indexOf(options.period),
+                    { onChange(options.selectPeriod(quickPeriods[it])) },
+                    modifier = Modifier.align(Alignment.CenterVertically).width(if (pagePad() == 12.dp) 101.dp else 116.dp),
                 )
             }
         }
-    } else {
-        val seriesCount = series.size.coerceAtLeast(1)
-        labels.indices.forEach { monthIndex ->
-            val groupWidth = slot * 0.68f
-            val barWidth = groupWidth / seriesCount
-            val groupStart = left + slot * monthIndex + (slot - groupWidth) / 2f
-            series.forEachIndexed { seriesIndex, item ->
-                val value = item.values.getOrElse(monthIndex) { 0.0 }
-                val x = groupStart + barWidth * seriesIndex
-                val yValue = y(value)
-                drawRect(
-                    color = chartColors[seriesIndex % chartColors.size],
-                    topLeft = Offset(x + 1f, min(yValue, zeroY)),
-                    size = Size((barWidth - 2f).coerceAtLeast(1f), abs(zeroY - yValue).coerceAtLeast(1f)),
+        when (style) {
+            DashboardChartStyle.History -> {
+                val model = remember(transactions, budgetJson, options, month, scope, categories) {
+                    DashboardCharts.buildHistoricalBarChart(
+                        transactions = transactions, budgetSettings = budgetJson, categories = categories,
+                        numMonths = options.barMonths, endMonth = month, type = options.type,
+                        includeFixedCosts = options.includeFixedCosts, includeBaseIncome = options.includeBaseIncome,
+                        breakdownMode = options.barMode,
+                        displayMode = if (options.barPercentage) ChartDisplayMode.Percentage else ChartDisplayMode.Value,
+                        dateMode = options.dateMode, scope = scope,
+                    )
+                }
+                HistoricalBars(
+                    model, options.barMode, options.barLabels, onInspect,
+                    onToggleDisplay = if (options.barMode == BarBreakdownMode.Total) null else {
+                        { onChange(options.copy(barPercentage = !options.barPercentage)) }
+                    },
                 )
-                if (showLabels) {
-                    val label = if (displayMode == ChartDisplayMode.Percentage) {
-                        "${value}".formatOneDecimal() + "%"
-                    } else {
-                        money(value)
-                    }
-                    drawText(label, x + barWidth / 2f, min(yValue, zeroY) - 4f, Color(0xFF374151), 20f, Paint.Align.CENTER)
+            }
+            DashboardChartStyle.Pie -> {
+                val model = remember(transactions, budgetJson, options, scope) {
+                    DashboardCharts.buildPieChart(
+                        transactions, budgetJson, if (options.pieRange) options.pieStart else options.pieMonth,
+                        rangeEndMonth = options.pieEnd.takeIf { options.pieRange }, type = options.type,
+                        includeFixedCosts = options.includeFixedCosts, includeBaseIncome = options.includeBaseIncome,
+                        showBudgetStatus = options.budgetInfo, sortByValue = options.sortPie, dateMode = options.dateMode,
+                        scope = scope,
+                    )
+                }
+                DonutChart(model.entries.map { it.label to it.value }, percentage = options.piePercentage)
+                model.budgetInfo.forEach { Caption(it, Modifier.padding(top = 8.dp)) }
+            }
+            DashboardChartStyle.Line -> {
+                val model = remember(transactions, settings, options, scope, qualifyCategories, month) {
+                    DashboardCharts.buildLineChart(
+                        transactions,
+                        startMonth = options.lineStart.ifEmpty { month.minusMonths(options.lineMonths - 1L).toString() },
+                        endMonth = options.lineEnd.ifEmpty { month.toString() },
+                        selectedCategories = options.lineCategories, dateMode = options.dateMode, scope = scope,
+                        qualifyCategories = qualifyCategories, type = options.type,
+                        includeAllCategories = options.lineCategories.isEmpty(),
+                        recurringSettings = settings.takeIf { options.includeRecurring },
+                    )
+                }
+                if (model.series.isEmpty()) {
+                    Caption("No matching activity.", Modifier.padding(top = 17.dp))
+                } else {
+                    TrendChart(model.labels.map(::shortMonth), model.series.map { it.values }, "Monthly totals")
+                    ChartKeys(model.series.map { it.label })
+                }
+            }
+            DashboardChartStyle.Heatmap -> {
+                val model = remember(transactions, today, options, scope, settings) {
+                    DashboardCharts.buildDayOfWeekHeatmap(
+                        transactions, options.heatMonths, today, options.dateMode, scope, options.type,
+                        settings.takeIf { options.includeRecurring },
+                    )
+                }
+                DayOfWeekHeatmap(model, onInspect)
+            }
+            DashboardChartStyle.Pace -> {
+                val model = remember(transactions, budgetJson, today, options, scope) {
+                    DashboardCharts.buildSpendingPaceChart(transactions, budgetJson, options.paceMonth, today, options.dateMode, scope)
+                }
+                if (model.days.isEmpty()) {
+                    Caption("No data yet for this month.", Modifier.padding(top = 17.dp))
+                } else {
+                    val hasBudget = model.monthlyBudget != null
+                    TrendChart(
+                        model.days.map(Int::toString),
+                        if (hasBudget) listOf(model.cumulativeSpending, model.budgetPace) else listOf(model.cumulativeSpending),
+                        "Spending and budget pace",
+                    )
+                    ChartKeys(if (hasBudget) listOf("Actual spending", "Budget pace") else listOf("Actual spending"))
                 }
             }
         }
     }
 }
 
-private fun DrawScope.drawLineSeries(labels: List<String>, series: List<ChartSeries>) {
-    val allValues = series.flatMap { it.values } + 0.0
-    val minValue = min(0.0, allValues.minOrNull() ?: 0.0)
-    val maxValue = max(0.0, allValues.maxOrNull() ?: 1.0)
-    val range = (maxValue - minValue).takeIf { it > 0.0 } ?: 1.0
-    val left = 46f
-    val right = size.width - 12f
-    val top = 18f
-    val bottom = size.height - 38f
-    val chartWidth = right - left
-    val chartHeight = bottom - top
-    val zeroY = top + ((maxValue - 0.0) / range).toFloat() * chartHeight
-
-    fun x(index: Int): Float =
-        if (labels.size <= 1) left + chartWidth / 2f else left + (index.toFloat() / (labels.size - 1).toFloat()) * chartWidth
-
-    fun y(value: Double): Float = top + ((maxValue - value) / range).toFloat() * chartHeight
-
-    drawLine(Color(0xFF9CA3AF), Offset(left, top), Offset(left, bottom), strokeWidth = 1.5f)
-    drawLine(Color(0xFF9CA3AF), Offset(left, zeroY), Offset(right, zeroY), strokeWidth = 1.5f)
-    drawText(money(maxValue), 4f, top + 10f, Color(0xFF6B7280), 24f, Paint.Align.LEFT)
-    if (minValue < 0.0) drawText(money(minValue), 4f, bottom, Color(0xFF6B7280), 24f, Paint.Align.LEFT)
-
-    labels.forEachIndexed { index, label ->
-        if (labels.size <= 8 || index % 2 == 0) {
-            drawText(label, x(index), size.height - 10f, Color(0xFF6B7280), 22f, Paint.Align.CENTER)
-        }
-    }
-
-    series.forEachIndexed { seriesIndex, item ->
-        val color = chartColors[seriesIndex % chartColors.size]
-        item.values.indices.drop(1).forEach { index ->
-            drawLine(
-                color = color,
-                start = Offset(x(index - 1), y(item.values[index - 1])),
-                end = Offset(x(index), y(item.values[index])),
-                strokeWidth = 4f,
-            )
-        }
-        item.values.forEachIndexed { index, value ->
-            drawCircle(color = color, radius = 5f, center = Offset(x(index), y(value)))
-        }
-    }
-}
-
-private fun DrawScope.drawText(
-    text: String,
-    x: Float,
-    y: Float,
-    color: Color,
-    textSize: Float,
-    align: Paint.Align,
-) {
-    drawContext.canvas.nativeCanvas.drawText(
-        text,
-        x,
-        y,
-        Paint().apply {
-            this.color = color.toArgb()
-            this.textSize = textSize
-            this.textAlign = align
-            isAntiAlias = true
-        },
-    )
-}
-
-private fun String.formatOneDecimal(): String =
-    toDoubleOrNull()?.let { "%.1f".format(it) } ?: this
-
-private fun axisValue(value: Double, displayMode: ChartDisplayMode): String =
-    if (displayMode == ChartDisplayMode.Percentage) {
-        "${value}".formatOneDecimal() + "%"
-    } else {
-        money(value)
-    }
+internal fun shortMonth(value: String): String = YearMonth.parse(value).format(monthAbbreviation)

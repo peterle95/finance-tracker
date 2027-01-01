@@ -49,13 +49,14 @@ class FinanceDirectoryStoreTest {
         assertEquals(62, store.document.value.records.size)
         assertTrue(store.document.value.transactions.any { it.exportId == "external" })
 
+        val sourceOwner = requireNotNull(store.document.value.transactions.single { it.exportId == "added" }.owner)
         directory.clearOperations()
-        store.updateTransaction("added", TransactionType.Expense, "2026-10-04", 7.0, "Category 60", "Updated", null)
+        store.updateTransaction("added", TransactionType.Expense, "2026-10-04", 7.0, "Category 60", "Updated", null, sourceOwner = sourceOwner)
         assertEquals(listOf("categories.json", owner, owner), directory.reads)
         assertEquals(7.0, store.document.value.transactions.first { it.exportId == "added" }.amount, 0.0)
 
         directory.clearOperations()
-        store.deleteTransaction("added")
+        store.deleteTransaction("added", sourceOwner)
         assertEquals(listOf("categories.json", owner, owner), directory.reads)
         assertEquals(61, store.document.value.records.size)
 
@@ -209,6 +210,36 @@ class FinanceDirectoryStoreTest {
     }
 
     @Test
+    fun androidGoalArchivePreservesMigratedDesktopArchivesAndBalances() = runBlocking {
+        val directory = migratedDirectory()
+        val preferences = """
+            {"_extra":{"legacy_budget_settings":{"archived_savings_goals":[
+              {"name":"Desktop archive","target_amount":80,"allocated_amount":40,"archived_at":"2026-08-01"}
+            ]}}}
+        """.trimIndent()
+        val balances = """{"savings_balance":100}"""
+        directory.files["preferences.json"] = preferences
+        directory.files["net_worth.json"] = balances
+        directory.files["savings_goals.json"] =
+            """[{"name":"Android goal","target_amount":50,"allocated_amount":20,"created_date":"2026-01-01"}]"""
+        val store = FinanceDirectoryStore(directory)
+        val previous = store.reload().document
+        val goal = previous.budgetSettingsModel.savingsGoals.single()
+        directory.clearOperations()
+
+        store.mutateOwner(FileOwner.SavingsGoals) { FinanceJsonCodec.setSavingsGoalArchived(it, goal.key, true) }
+        val archived = store.reload().document
+        assertEquals(goal.copy(extraJson = JsonObject(mapOf("archived" to JsonPrimitive(true)))), archived.budgetSettingsModel.savingsGoals.single())
+        assertEquals(previous.budgetSettings["archived_savings_goals"], archived.budgetSettings["archived_savings_goals"])
+
+        store.mutateOwner(FileOwner.SavingsGoals) { FinanceJsonCodec.setSavingsGoalArchived(it, goal.key, false) }
+        assertEquals(goal, store.reload().document.budgetSettingsModel.savingsGoals.single())
+        assertEquals(listOf("savings_goals.json", "savings_goals.json"), directory.writes)
+        assertEquals(preferences, directory.files["preferences.json"])
+        assertEquals(balances, directory.files["net_worth.json"])
+    }
+
+    @Test
     fun syntheticLatencyProbe() = runBlocking {
         val directory = performanceDirectory()
         directory.delayMillis = System.getenv("FINANCE_TEST_IO_DELAY_MS")?.toLong() ?: 0L
@@ -221,8 +252,11 @@ class FinanceDirectoryStoreTest {
         measure("cold reload") { store.reload() }
         measure("warm reload") { store.reload() }
         measure("add") { store.addTransaction(TransactionType.Expense, "2026-10-04", 5.0, "Category 60", "Added", null, "probe") }
-        measure("update") { store.updateTransaction("probe", TransactionType.Expense, "2026-10-04", 7.0, "Category 60", "Updated", null) }
-        measure("delete") { store.deleteTransaction("probe") }
+        val sourceOwner = requireNotNull(store.document.value.transactions.single { it.exportId == "probe" }.owner)
+        measure("update") {
+            store.updateTransaction("probe", TransactionType.Expense, "2026-10-04", 7.0, "Category 60", "Updated", null, sourceOwner = sourceOwner)
+        }
+        measure("delete") { store.deleteTransaction("probe", sourceOwner) }
         measure("budget") { store.mutateOwner(FileOwner.Budget) { FinanceJsonCodec.setDailySavingsGoal(it, 12.0) } }
         assertEquals(60, store.document.value.transactions.size)
         assertEquals(12.0, store.document.value.budgetSettingsModel.dailySavingsGoal, 0.0)
@@ -395,6 +429,40 @@ class FinanceDirectoryStoreTest {
     }
 
     @Test
+    fun duplicateIdsInSourceBlockEditAndDeleteWithoutWriting() = runBlocking {
+        val directory = migratedDirectory()
+        val store = FinanceDirectoryStore(directory)
+        store.reload()
+        val owner = requireNotNull(store.document.value.transactions.single().owner)
+        val filename = FinanceDirectoryStore.transactionFilename(owner.type, owner.fileKey)
+        directory.append(filename, transaction("food-1", "Food", "Duplicate"))
+        directory.append(filename, JsonObject(transaction("idless", "Food", "External") - "id"))
+        directory.clearOperations()
+
+        expectFailure("Multiple transactions have this JSON id") {
+            store.updateTransaction("food-1", owner.type, "2026-08-03", 5.0, "Food", "Edit", null, owner, owner)
+        }
+        expectFailure("Multiple transactions have this JSON id") { store.deleteTransaction("food-1", owner) }
+        assertTrue(directory.writes.isEmpty())
+    }
+
+    @Test
+    fun duplicateIdInDestinationBlocksMoveAndOwnerlessDelete() = runBlocking {
+        val directory = migratedDirectory()
+        val store = FinanceDirectoryStore(directory)
+        store.reload()
+        val owner = requireNotNull(store.document.value.transactions.single().owner)
+        directory.append("transactions_expense_travel.json", transaction("food-1", "Travel", "External"))
+        directory.clearOperations()
+
+        expectFailure("Multiple transactions have this JSON id") {
+            store.updateTransaction("food-1", owner.type, "2026-08-03", 5.0, "Travel", "Move", null, sourceOwner = owner)
+        }
+        expectFailure("Multiple transactions have this JSON id") { store.deleteTransaction("food-1") }
+        assertTrue(directory.writes.isEmpty())
+    }
+
+    @Test
     fun transactionChangesTouchOnlyOwnersAndPreserveIdsAndExternalRows() = runBlocking {
         val directory = migratedDirectory()
         val store = FinanceDirectoryStore(directory)
@@ -416,6 +484,7 @@ class FinanceDirectoryStoreTest {
             "Travel",
             "Moved",
             "2026-08-02",
+            sourceOwner = store.document.value.transactions.single { it.exportId == addedId }.owner,
         )
 
         assertEquals(
@@ -430,7 +499,7 @@ class FinanceDirectoryStoreTest {
         assertEquals("2026-08-02", moved["behavior_date"]!!.jsonPrimitive.content)
 
         directory.clearOperations()
-        store.deleteTransaction(addedId)
+        store.deleteTransaction(addedId, store.document.value.transactions.single { it.exportId == addedId }.owner)
         assertEquals(listOf("transactions_expense_travel.json"), directory.writes)
         assertTrue(directory.element("transactions_expense_travel.json").jsonArray.isEmpty())
         assertTrue(directory.element("transactions_expense_food.json").jsonArray.any { it.jsonObject["id"]?.jsonPrimitive?.content == "external" })
