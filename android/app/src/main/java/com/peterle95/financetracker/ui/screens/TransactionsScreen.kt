@@ -101,7 +101,13 @@ fun TransactionsScreen(viewModel: FinanceViewModel, onEdit: (FinanceTransaction)
     LaunchedEffect(savedMonth) {
         if (savedMonth != null) {
             month = savedMonth
+            scopeOverride = ReportScope.All
+            typeFilter = null
+            categoryScope = null
+            categoryName = null
+            search = ""
             showEntries = true
+            showFilters = false
             listState.scrollToItem(0)
             viewModel.transactionListMonthAfterSave = null
         }
@@ -141,6 +147,7 @@ fun TransactionsScreen(viewModel: FinanceViewModel, onEdit: (FinanceTransaction)
             categoryScopeFilter = selectedCategory?.first,
         )
     }
+    val rowKeys = remember(filtered) { TransactionUiLogic.listKeys(filtered) }
     val recurringMonth = month.takeIf { it != TransactionUiLogic.ALL_MONTHS_KEY && scope.includesRecurring }
     val costs = filtered.sumOf { if (it.type == TransactionType.Expense) it.amount else 0.0 }
     val income = filtered.sumOf { if (it.type == TransactionType.Income) it.amount else 0.0 }
@@ -254,7 +261,7 @@ fun TransactionsScreen(viewModel: FinanceViewModel, onEdit: (FinanceTransaction)
                 )
             }
         } else if (showEntries) {
-            itemsIndexed(filtered, key = { _, row -> row.uiKey }) { index, transaction ->
+            itemsIndexed(filtered, key = { index, _ -> rowKeys[index] }) { index, transaction ->
                 val newDay = index == 0 || filtered[index - 1].date != transaction.date
                 val last = index == filtered.lastIndex
                 Column(
