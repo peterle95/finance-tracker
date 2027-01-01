@@ -1,0 +1,666 @@
+.ledger-reports .ledger-report-controls {
+  padding: 0;
+}
+
+.ledger-reports .ledger-report-view,
+.ledger-reports .ledger-report-filters {
+  padding: .86em var(--pad);
+}
+
+.ledger-reports .ledger-report-view {
+  border-bottom: 1px solid var(--line);
+}
+
+.ledger-reports .ledger-report-views button {
+  padding: .39em .9em;
+  white-space: nowrap;
+}
+
+.ledger-reports .ledger-report-context,
+.ledger-reports .ledger-report-period,
+.ledger-reports .ledger-report-filters,
+.ledger-reports .ledger-report-range,
+.ledger-reports .ledger-report-month {
+  display: flex;
+  align-items: center;
+  gap: .6em;
+}
+
+.ledger-reports .ledger-report-context,
+.ledger-reports .ledger-report-filters,
+.ledger-reports .ledger-report-range {
+  flex-wrap: wrap;
+}
+
+.ledger-reports .ledger-report-context {
+  gap: .6em .9em;
+  max-inline-size: 100%;
+}
+
+.ledger-reports .ledger-report-context .ledger-field {
+  display: flex;
+  align-items: center;
+  color: var(--soft);
+  font-size: .88em;
+}
+
+.ledger-reports .ledger-report-period {
+  gap: .45em;
+  color: var(--soft);
+  font-size: .88em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-reports .ledger-report-period .ledger-icon {
+  inline-size: 1em;
+}
+
+.ledger-reports .ledger-report-controls .ledger-control {
+  inline-size: auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 2.48em;
+  padding: .3em .65em;
+  font-size: .875em;
+}
+
+.ledger-reports .ledger-report-filters .ledger-check {
+  color: var(--ledger-text);
+  font-size: .9em;
+  cursor: pointer;
+}
+
+.ledger-reports .ledger-report-date-mode button {
+  padding: .37em .67em;
+}
+
+.ledger-reports .ledger-report-month {
+  gap: .1em;
+}
+
+.ledger-reports .ledger-report-month .ledger-control,
+.ledger-reports .ledger-report-range .ledger-control {
+  inline-size: 11em;
+}
+
+.ledger-reports .ledger-report-month .ledger-icon-btn {
+  inline-size: 1.8em;
+  min-inline-size: 1.8em;
+  padding-inline: 0;
+}
+
+.ledger-reports .ledger-report-range,
+.ledger-reports .ledger-report-sub,
+.ledger-reports .ledger-report-foot {
+  color: var(--soft);
+}
+
+.ledger-reports .ledger-report-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--red);
+  font-size: .875em;
+}
+
+.ledger-reports .ledger-report-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ledger-reports .ledger-report-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-block-size: 108px;
+  gap: .9em;
+}
+
+.ledger-reports .ledger-report-metric-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4em;
+  color: var(--soft);
+}
+
+.ledger-reports .ledger-report-value {
+  font-size: clamp(1.55em, 2.23cqi, 2.1em);
+  font-weight: 610;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.037em;
+  line-height: 1.24;
+  overflow-wrap: anywhere;
+}
+
+.ledger-reports .ledger-report-pair {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr);
+}
+
+.ledger-reports .ledger-report-sub {
+  margin: .19em 0 0;
+  font-size: .9em;
+}
+
+.ledger-reports .ledger-report-chip {
+  border-radius: .42em;
+  background: var(--chip);
+  color: var(--ledger-text);
+  padding: .29em .52em;
+  font-size: .82em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-reports .ledger-report-donut {
+  display: grid;
+  place-items: center;
+  max-inline-size: 275px;
+  margin: 1.14em auto .3em;
+}
+
+.ledger-reports .ledger-report-donut svg,
+.ledger-reports .ledger-report-donut-center {
+  grid-area: 1 / 1;
+}
+
+.ledger-reports .ledger-report-donut svg {
+  display: block;
+  inline-size: 100%;
+}
+
+.ledger-reports .ledger-report-donut circle[pointer-events] {
+  cursor: pointer;
+}
+
+.ledger-reports .ledger-report-donut-center {
+  display: grid;
+  justify-items: center;
+  gap: .2em;
+  max-inline-size: 68%;
+  text-align: center;
+  pointer-events: none;
+}
+
+.ledger-reports .ledger-report-donut-center .ledger-report-value {
+  font-size: clamp(1.3em, 2.1cqi, 1.98em);
+}
+
+.ledger-reports .ledger-report-detail {
+  margin: .85em 0 0;
+  color: var(--soft);
+  font-size: .87em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.ledger-reports .ledger-report-detail strong {
+  color: var(--ink);
+  font-weight: 585;
+}
+
+.ledger-reports .ledger-report-ranking {
+  display: grid;
+  margin: .8em 0 0;
+}
+
+.ledger-reports .ledger-report-rank-header,
+.ledger-reports .ledger-report-rank {
+  --report-tile: 2.25em;
+  --report-name-gap: .65em;
+  --report-row-inset: .6em;
+  display: grid;
+  grid-template-columns: var(--report-tile) minmax(0, 1fr) minmax(7.5em, auto) 3.65em;
+  gap: var(--report-name-gap);
+  align-items: center;
+  min-inline-size: 0;
+  padding: .74em var(--report-row-inset);
+}
+
+.ledger-reports .ledger-report-rank-header {
+  grid-template-columns: minmax(0, 1fr) minmax(7.5rem, auto) 3.65rem;
+  text-align: end;
+  border-bottom: 1px solid var(--line);
+}
+
+.ledger-reports .ledger-report-rank-header > :first-child,
+.ledger-reports .ledger-report-rank {
+  text-align: start;
+}
+
+.ledger-reports .ledger-report-rank {
+  position: relative;
+  min-block-size: 3.64em;
+  inline-size: 100%;
+  border: 0;
+  border-radius: .61em;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 515;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ledger-reports .ledger-report-rank + .ledger-report-rank::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  border-top: 1px solid var(--line);
+  pointer-events: none;
+}
+
+.ledger-reports .ledger-report-rank:hover,
+.ledger-reports .ledger-report-rank[aria-pressed="true"] {
+  background: var(--chip);
+}
+
+.ledger-reports .ledger-report-tile {
+  display: grid;
+  place-items: center;
+  inline-size: var(--report-tile);
+  block-size: var(--report-tile);
+  border-radius: .65em;
+  background: var(--chip);
+  color: var(--ledger-text);
+}
+
+.ledger-reports .ledger-report-rank[aria-pressed="true"] .ledger-report-tile {
+  background: var(--paper);
+}
+
+.ledger-reports .ledger-report-tile .ledger-icon {
+  inline-size: 1.03em;
+  block-size: 1.03em;
+}
+
+.ledger-reports .ledger-report-rank strong,
+.ledger-reports .ledger-report-share {
+  text-align: end;
+}
+
+.ledger-reports .ledger-report-rank strong {
+  font-weight: 580;
+}
+
+.ledger-reports .ledger-report-share {
+  color: var(--soft);
+  font-size: .88em;
+}
+
+.ledger-reports .ledger-report-rank-track {
+  position: absolute;
+  inset-inline-start: calc(var(--report-row-inset) + var(--report-tile) + var(--report-name-gap));
+  inset-block-end: .48em;
+  inline-size: min(8em, 24%);
+  block-size: .22em;
+  border-radius: 1em;
+  background: var(--line);
+  pointer-events: none;
+}
+
+.ledger-reports .ledger-report-rank-track i,
+.ledger-reports .ledger-report-progress i {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+}
+
+.ledger-reports .ledger-report-category-panel,
+.ledger-reports .ledger-report-category-filters,
+.ledger-reports .ledger-report-keys {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45em;
+}
+
+.ledger-reports .ledger-report-category-panel {
+  gap: .65em .8em;
+}
+
+.ledger-reports .ledger-report-category-filters button,
+.ledger-reports .ledger-report-keys span {
+  display: inline-flex;
+  align-items: center;
+  gap: .38em;
+}
+
+.ledger-reports .ledger-report-category-filters button {
+  border: 1px solid var(--line);
+  border-radius: .53em;
+  padding: .32em .62em;
+  background: var(--paper);
+  color: var(--soft);
+  font-size: .875em;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.ledger-reports .ledger-report-category-filters button:hover,
+.ledger-reports .ledger-report-category-filters button[aria-pressed="true"] {
+  border-color: var(--edge);
+  background: var(--chip);
+  color: var(--ink);
+}
+
+.ledger-reports .ledger-report-keys {
+  gap: .45em 1em;
+  margin-block-start: .9em;
+  color: var(--soft);
+  font-size: .875em;
+}
+
+.ledger-reports .ledger-report-keys i,
+.ledger-reports .ledger-report-category-filters i {
+  inline-size: .27em;
+  block-size: .85em;
+  border-radius: .15em;
+  flex: none;
+}
+
+.ledger-reports .ledger-report-keys .ledger-report-trend-key {
+  background: var(--orange);
+}
+
+.ledger-reports .ledger-report-chart-scroll,
+.ledger-reports .ledger-report-table {
+  overflow: auto;
+  min-inline-size: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.ledger-reports .ledger-report-chart-scroll {
+  margin-block: .8em .65em;
+  padding-block: 3px;
+}
+
+.ledger-reports .ledger-report-chart {
+  block-size: clamp(210px, 24cqi, 310px);
+  font-size: .875em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-reports .ledger-report-chart :focus-visible {
+  outline-offset: -2px;
+}
+
+.ledger-reports .ledger-report-detail-box {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5em 1.1em;
+  padding: .65em .82em;
+  border: 1px solid var(--line);
+  border-radius: .66em;
+  color: var(--soft);
+  font-size: .88em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ledger-reports .ledger-report-detail-box :is(b, strong) {
+  color: var(--ink);
+  font-weight: 585;
+}
+
+.ledger-reports .ledger-report-data {
+  margin-block-start: 1em;
+  color: var(--soft);
+  font-size: .875em;
+}
+
+.ledger-reports .ledger-report-data summary {
+  inline-size: fit-content;
+  cursor: pointer;
+}
+
+.ledger-reports .ledger-report-table {
+  max-block-size: 17em;
+  margin-block-start: .55em;
+  border: 1px solid var(--line);
+  border-radius: .58em;
+}
+
+.ledger-reports .ledger-report-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+  inline-size: 100%;
+  text-align: end;
+  color: var(--ledger-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ledger-reports .ledger-report-table :is(th, td) {
+  padding: .57em .8em;
+  border-block-end: 1px solid var(--line);
+}
+
+.ledger-reports .ledger-report-table tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+.ledger-reports .ledger-report-table th {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 580;
+}
+
+.ledger-reports .ledger-report-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.ledger-reports .ledger-report-table tr > th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  text-align: start;
+}
+
+.ledger-reports .ledger-report-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: .64em;
+  margin: 1.15em 0 .9em;
+}
+
+.ledger-reports .ledger-report-day {
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  gap: 1.4em;
+  min-block-size: 7.3em;
+  padding: .84em .74em;
+  border: 1px solid var(--line);
+  border-radius: .75em;
+  background: color-mix(in srgb, var(--orange) var(--report-heat), var(--paper));
+  color: var(--ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.ledger-reports .ledger-report-day strong {
+  font-size: clamp(.84em, 1.25cqi, 1.32em);
+  font-weight: 610;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.03em;
+}
+
+.ledger-reports .ledger-report-day:is([aria-pressed="true"], :hover) {
+  border-color: var(--orange);
+}
+
+.ledger-reports .ledger-report-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .3em;
+  border-radius: .42em;
+  margin: 0;
+  padding: .29em .52em;
+  background: var(--mint);
+  color: var(--green);
+  font-size: .86em;
+  font-weight: 560;
+}
+
+.ledger-reports .ledger-report-status[data-depleted="true"] {
+  background: var(--rose);
+  color: var(--red);
+}
+
+.ledger-reports .ledger-report-pace {
+  margin-block-start: .85em;
+  padding: 1.15em;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) - 2px);
+}
+
+.ledger-reports .ledger-report-pace-value {
+  align-items: baseline;
+  margin: .9em 0 .7em;
+}
+
+.ledger-reports .ledger-report-progress {
+  block-size: .68em;
+  border-radius: 1em;
+  background: var(--chip);
+  margin-block-end: .85em;
+}
+
+.ledger-reports .ledger-report-progress i {
+  background: var(--ledger-accent);
+}
+
+.ledger-reports .ledger-report-summary {
+  margin: .5em 0 0;
+}
+
+.ledger-reports .ledger-report-summary > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .4em .8em;
+  padding: 1em .15em;
+  color: var(--ledger-text);
+}
+
+.ledger-reports .ledger-report-summary > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.ledger-reports .ledger-report-summary dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-reports .ledger-report-summary > div:last-child {
+  padding-block-end: 0;
+  font-weight: 650;
+}
+
+.ledger-reports .ledger-report-empty {
+  margin: 0;
+  padding: 1.6em .5em;
+  color: var(--soft);
+  text-align: center;
+}
+
+.ledger-reports .ledger-report-foot {
+  margin: 0;
+  font-size: .82em;
+}
+
+@container ledger-main (width < 790px) {
+  .ledger-reports .ledger-report-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ledger-reports .ledger-report-week {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container ledger-main (width < 540px) {
+  .ledger-reports .ledger-report-view,
+  .ledger-reports .ledger-report-filters {
+    padding: .68em;
+  }
+
+  .ledger-reports .ledger-report-views {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    inline-size: 100%;
+  }
+
+  .ledger-reports .ledger-report-views button {
+    min-inline-size: 0;
+    min-block-size: 2.4em;
+    padding: .18em .1em;
+    font-size: clamp(.69em, 2.75cqi, .86em);
+  }
+
+  .ledger-reports .ledger-report-range .ledger-control {
+    inline-size: 10em;
+  }
+
+  .ledger-reports .ledger-report-metrics {
+    gap: .52em;
+  }
+
+  .ledger-reports .ledger-report-metric {
+    min-block-size: 81px;
+    padding: .58em;
+  }
+
+  .ledger-reports .ledger-report-metrics .ledger-report-value {
+    font-size: clamp(.81em, 3.55cqi, 1.12em);
+  }
+
+  .ledger-reports .ledger-report-metric-top .ledger-label {
+    font-size: .68em;
+  }
+
+  .ledger-reports .ledger-report-metrics .ledger-report-metric-top .ledger-icon {
+    display: none;
+  }
+
+  .ledger-reports .ledger-report-donut {
+    max-inline-size: 227px;
+  }
+
+  .ledger-reports .ledger-report-rank-header {
+    grid-template-columns: minmax(0, 1fr) minmax(5em, auto) 2.9em;
+  }
+
+  .ledger-reports .ledger-report-rank {
+    --report-tile: 1.8em;
+    grid-template-columns: var(--report-tile) minmax(0, 1fr) minmax(4.7em, auto) 2.45em;
+  }
+
+  .ledger-reports .ledger-report-rank-header,
+  .ledger-reports .ledger-report-rank {
+    --report-name-gap: .43em;
+    --report-row-inset: .24em;
+  }
+
+  .ledger-reports .ledger-report-week {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .44em;
+  }
+
+  .ledger-reports .ledger-report-day {
+    gap: .7em;
+    min-block-size: 5.7em;
+    padding: .62em .5em;
+  }
+}
+
+@media (pointer: coarse) {
+  .ledger-reports .ledger-report-controls :is(.ledger-control, button, .ledger-check),
+  .ledger-reports .ledger-report-category-filters button,
+  .ledger-reports .ledger-report-data summary {
+    min-block-size: 44px;
+  }
+}

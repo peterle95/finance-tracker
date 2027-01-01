@@ -5,6 +5,7 @@ import { isoToday, makeTransaction, nextMonthFirst } from "../../shared/finance"
 import { categoriesFor, scopeOf, SCOPE_LABELS, travelMode } from "../../shared/travel-mode";
 import type { CategoryScope, FinanceDocument, FinanceTransaction, TransactionType } from "../../shared/types";
 import { Button } from "./ui";
+import "./ledger-transaction-dialogs.css";
 
 interface TransactionEditorProps {
   open: boolean;
@@ -79,69 +80,76 @@ export function TransactionEditor({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog-content" aria-describedby="transaction-editor-description">
-          <div className="dialog-heading">
+        <Dialog.Overlay className="dialog-overlay ledger-dialog-overlay" />
+        <Dialog.Content className="dialog-content ledger-dialog ledger-transaction-editor" aria-describedby="transaction-editor-description">
+          <div className="ledger-dialog-heading">
             <div>
-              <p className="eyebrow">{transaction ? "Edit entry" : "New entry"}</p>
+              <p className="ledger-label">{transaction ? "Edit entry" : "New entry"}</p>
               <Dialog.Title>{type === "Expense" ? "Expense" : "Income"} transaction</Dialog.Title>
-              <Dialog.Description id="transaction-editor-description">
+              <Dialog.Description className="ledger-muted" id="transaction-editor-description">
                 {transaction ? "Choose a destination category to correct its scope." : `Recording in ${SCOPE_LABELS[scope]}.`}
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <button className="icon-button" aria-label="Close transaction editor">
-                <X size={18} />
+              <button className="icon-button ledger-icon-btn" aria-label="Close transaction editor">
+                <X className="ledger-icon" aria-hidden="true" />
               </button>
             </Dialog.Close>
           </div>
-          <form className="form-grid" onSubmit={submit}>
-            <label>
-              <span>Date</span>
-              <input
-                aria-label="Date"
-                type="date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-                required
-                disabled={correctingScope}
-              />
-            </label>
-            <label>
-              <span>Amount</span>
-              <input
-                aria-label="Amount"
-                type="number"
-                min="0.01"
-                step="0.01"
-                inputMode="decimal"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                placeholder="0.00"
-                required
-                disabled={correctingScope}
-              />
-            </label>
-            {transaction ? <label className="span-two"><span>Transaction scope</span>
-              <select value={scope} onChange={(event) => {
-                const next = event.target.value as CategoryScope;
-                setScope(next);
-                setCategory(next === originalScope ? transaction.category : "");
-              }}><option value="home">Home</option><option value="travel">Travel</option></select>
-            </label> : null}
-            <label className="span-two">
-              <span>Category</span>
-              <select name="category" required value={categories.includes(category) ? category : ""} onChange={(event) => setCategory(event.target.value)}>
-                <option value="" disabled>Choose a category</option>
-                {categories.map((entry) => (
-                  <option key={entry} value={entry}>{entry}</option>
-                ))}
-              </select>
-              {!categories.length ? <small>Add a {SCOPE_LABELS[scope]} {type.toLowerCase()} category in Categories first.</small> : null}
-            </label>
-            <label className="span-two">
+          <form className="ledger-form" onSubmit={submit}>
+            <div className="ledger-fields">
+              <label className="ledger-field">
+                <span>Date</span>
+                <input
+                  className="ledger-control"
+                  aria-label="Date"
+                  type="date"
+                  value={date}
+                  onChange={(event) => setDate(event.target.value)}
+                  required
+                  disabled={correctingScope}
+                />
+              </label>
+              <label className="ledger-field">
+                <span>Amount</span>
+                <input
+                  className="ledger-control"
+                  aria-label="Amount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  placeholder="0.00"
+                  required
+                  disabled={correctingScope}
+                />
+              </label>
+            </div>
+            <div className="ledger-fields">
+              {transaction ? <label className="ledger-field"><span>Transaction scope</span>
+                <select className="ledger-control" value={scope} onChange={(event) => {
+                  const next = event.target.value as CategoryScope;
+                  setScope(next);
+                  setCategory(next === originalScope ? transaction.category : "");
+                }}><option value="home">Home</option><option value="travel">Travel</option></select>
+              </label> : null}
+              <label className="ledger-field">
+                <span>Category</span>
+                <select className="ledger-control" name="category" required value={categories.includes(category) ? category : ""} onChange={(event) => setCategory(event.target.value)}>
+                  <option value="" disabled>Choose a category</option>
+                  {categories.map((entry) => (
+                    <option key={entry} value={entry}>{entry}</option>
+                  ))}
+                </select>
+                {!categories.length ? <small className="ledger-muted">Add a {SCOPE_LABELS[scope]} {type.toLowerCase()} category in Categories first.</small> : null}
+              </label>
+            </div>
+            <label className="ledger-field">
               <span>Description</span>
               <input
+                className="ledger-control"
                 aria-label="Description"
                 value={description}
                 disabled={correctingScope}
@@ -150,22 +158,22 @@ export function TransactionEditor({
               />
             </label>
             {type === "Expense" ? (
-              <label className="check-row span-two">
+              <label className="ledger-check ledger-transaction-bnpl">
                 <input
                   type="checkbox"
                   checked={bnpl}
                   disabled={correctingScope}
                   onChange={(event) => setBnpl(event.target.checked)}
                 />
+                <CalendarDays className="ledger-icon" aria-hidden="true" />
                 <span>
-                  <CalendarDays size={16} />
                   Pay next month (book on the first, keep this as the spend date)
                 </span>
               </label>
             ) : null}
-            <div className="dialog-actions span-two">
+            <div className="ledger-actions ledger-dialog-actions">
               <Dialog.Close asChild>
-                <Button type="button" variant="ghost">Cancel</Button>
+                <Button type="button" variant="secondary">Cancel</Button>
               </Dialog.Close>
               <Button type="submit">{transaction ? "Save changes" : "Add transaction"}</Button>
             </div>

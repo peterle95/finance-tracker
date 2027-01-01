@@ -1,0 +1,321 @@
+.ledger-goals .ledger-goal-layout {
+  grid-template-columns: minmax(0, 1.83fr) minmax(340px, 1fr);
+  align-items: start;
+}
+
+.ledger-goals .ledger-goal-side {
+  align-content: start;
+}
+
+.ledger-goals .ledger-goal-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.4em;
+  min-block-size: clamp(126px, 11.1cqi, 174px);
+}
+
+.ledger-goals .ledger-goal-metric-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35em;
+}
+
+.ledger-goals .ledger-goal-metric-top > .ledger-label {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ledger-goals .ledger-goal-metric-icon,
+.ledger-goals .ledger-goal-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  background: var(--chip);
+}
+
+.ledger-goals .ledger-goal-metric-icon {
+  inline-size: 1.75em;
+  block-size: 1.75em;
+  border-radius: 0.5em;
+  color: var(--soft);
+}
+
+.ledger-goals .ledger-goal-metric-icon > .ledger-icon {
+  inline-size: 1em;
+  block-size: 1em;
+}
+
+.ledger-goals .ledger-goal-metric-copy {
+  display: grid;
+  gap: 0.22em;
+}
+
+.ledger-goals .ledger-goal-value {
+  font-size: clamp(1.45em, 2.23cqi, 2.1em);
+  font-weight: 610;
+  letter-spacing: -0.037em;
+  line-height: 1.24;
+  overflow-wrap: anywhere;
+}
+
+.ledger-goals .ledger-goal-value,
+.ledger-goals .ledger-goal-progress-label,
+.ledger-goals .ledger-goal-plan-rows {
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-goals .ledger-goal-chip {
+  display: inline-flex;
+  padding: 0.24em 0.46em;
+  border-radius: 0.46em;
+  background: var(--chip);
+  color: var(--ledger-text);
+  font-size: 0.84em;
+  white-space: nowrap;
+}
+
+.ledger-goals .ledger-goal-complete {
+  background: var(--mint);
+  color: var(--green);
+}
+
+.ledger-goals .ledger-goal-overdue,
+.ledger-goals .ledger-icon-btn.ledger-goal-delete:hover {
+  background: var(--rose);
+  color: var(--red);
+}
+
+.ledger-goals .ledger-goal-list {
+  margin-block-start: 0.78em;
+}
+
+@media (pointer: fine) {
+  .ledger-goals .ledger-goal-filters > button {
+    min-block-size: 1.55rem;
+  }
+}
+
+.ledger-goals .ledger-goal-item {
+  display: grid;
+  gap: 0.72em;
+  padding-block: 1.14em 1.04em;
+  border-block-start: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.ledger-goals .ledger-goal-item:last-child {
+  padding-block-end: 0.15em;
+}
+
+.ledger-goals .ledger-heading.ledger-goal-item-heading {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.ledger-goals .ledger-goal-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7em;
+  min-inline-size: 0;
+}
+
+.ledger-goals .ledger-goal-tile {
+  inline-size: 2.65em;
+  block-size: 2.65em;
+  border-radius: 0.76em;
+  color: var(--ledger-text);
+}
+
+.ledger-goals .ledger-goal-item-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 0.15em;
+}
+
+.ledger-goals .ledger-heading.ledger-goal-progress-label {
+  align-items: baseline;
+}
+
+.ledger-goals .ledger-goal-progress-label strong {
+  font-size: clamp(1.3em, 1.84cqi, 1.63em);
+  font-weight: 610;
+  letter-spacing: -0.03em;
+}
+
+.ledger-goals .ledger-goal-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+}
+
+.ledger-goals .ledger-goal-track {
+  block-size: 0.57em;
+  border-radius: 1em;
+  background: var(--chip);
+}
+
+.ledger-goals .ledger-goal-track > span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--ledger-accent);
+}
+
+.ledger-goals .ledger-goal-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7em;
+}
+
+.ledger-goals .ledger-goal-monthly {
+  align-items: center;
+  margin-block-start: 0.17em;
+  padding: 0.68em 0.75em;
+  border-radius: 0.7em;
+  background: var(--chip);
+}
+
+.ledger-goals .ledger-goal-monthly-copy,
+.ledger-goals .ledger-goal-plan {
+  display: grid;
+  gap: 0.25em;
+}
+
+.ledger-goals .ledger-goal-monthly-copy strong {
+  font-weight: 590;
+}
+
+.ledger-goals .ledger-goal-list p,
+.ledger-goals .ledger-goal-plan p,
+.ledger-goals .ledger-goal-distribute p,
+.ledger-goals .ledger-goal-create-heading p {
+  margin: 0;
+}
+
+.ledger-goals .ledger-goal-plan {
+  gap: 0.68em;
+  margin-block-start: 0.85em;
+  padding: 1.15em;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) - 2px);
+}
+
+.ledger-goals .ledger-heading.ledger-goal-plan-value {
+  align-items: baseline;
+}
+
+.ledger-goals .ledger-goal-plan .ledger-goal-track {
+  block-size: 0.68em;
+  margin-block-end: 0.25em;
+}
+
+.ledger-goals .ledger-goal-plan-rows {
+  margin: 0.25em 0;
+}
+
+.ledger-goals .ledger-goal-plan-rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4em;
+  padding-block: 0.8em;
+  color: var(--ledger-text);
+}
+
+.ledger-goals .ledger-goal-plan-rows > div + div {
+  border-block-start: 1px solid var(--line);
+  font-weight: 610;
+}
+
+.ledger-goals .ledger-goal-plan-rows dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.ledger-goals .ledger-goal-distribute {
+  display: grid;
+  justify-items: start;
+  gap: 0.48em;
+  padding-block-start: 1em;
+  border-block-start: 1px solid var(--line);
+}
+
+.ledger-goals .ledger-goal-create-heading {
+  display: grid;
+  gap: 0.17em;
+  margin-block-end: 0.85em;
+}
+
+.ledger-goals .ledger-goal-form-actions {
+  justify-content: flex-end;
+}
+
+.ledger-goals .ledger-goal-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.45em;
+  padding: 2em 0.5em;
+  border-block-start: 1px solid var(--line);
+  text-align: center;
+}
+
+@container ledger-main (width < 927px) {
+  .ledger-goals .ledger-goal-layout {
+    grid-template-columns: minmax(0, 1.58fr) minmax(288px, 1fr);
+  }
+}
+
+@container ledger-main (width >= 780px) {
+  .ledger-goals .ledger-goal-side {
+    align-self: stretch;
+  }
+
+  .ledger-goals .ledger-goal-create {
+    position: sticky;
+    inset-block-start: var(--pad);
+  }
+}
+
+@container ledger-main (width < 780px) {
+  .ledger-goals .ledger-goal-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container ledger-main (width < 540px) {
+  .ledger-goals .ledger-grid-4.ledger-goal-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ledger-goals .ledger-goal-metric {
+    gap: 0.58em;
+    min-block-size: 107px;
+  }
+
+  .ledger-goals .ledger-goal-value {
+    font-size: clamp(1.15em, 5.1cqi, 1.6em);
+  }
+
+  .ledger-goals .ledger-goal-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ledger-goals .ledger-heading.ledger-goal-item-heading,
+  .ledger-goals .ledger-goal-identity {
+    gap: 0.45em;
+  }
+
+  .ledger-goals .ledger-goal-tile {
+    inline-size: 2.25em;
+    block-size: 2.25em;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) .ledger-goals .ledger-goal-track > span {
+    transition: width 180ms ease-out;
+  }
+}

@@ -11,13 +11,13 @@ export function ScopeSelect<T extends ReportingScope = ReportingScope>({ label, 
   disabled?: boolean;
   onChange(scope: T): void;
 }) {
-  return <label className="control-label">{label ? <span>{label}</span> : null}<select aria-label={ariaLabel} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as T)}>
+  return <label className="control-label ledger-field">{label ? <span>{label}</span> : null}<select className="ledger-control" aria-label={ariaLabel} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as T)}>
     {(scopes ?? REPORTING_SCOPES).map((scope) => <option key={scope} value={scope}>{SCOPE_LABELS[scope]}</option>)}
   </select></label>;
 }
 
 export function Card({ className = "", ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <section className={"card " + className} {...props} />;
+  return <section className={"card ledger-card " + className} {...props} />;
 }
 
 export function Button({
@@ -33,7 +33,7 @@ export function Button({
 }) {
   return (
     <button
-      className={"button button-" + variant + " " + className}
+      className={`button button-${variant} ledger-btn ledger-btn-${variant} ${className}`}
       disabled={disabled || loading}
       {...props}
     >
@@ -55,13 +55,13 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <header className="page-header">
+    <header className="page-header ledger-intro">
       <div>
-        {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
-        <h1>{title}</h1>
-        <p className="page-description">{description}</p>
+        {eyebrow ? <p className="eyebrow ledger-label">{eyebrow}</p> : null}
+        <h1 className="ledger-title">{title}</h1>
+        <p className="page-description ledger-description">{description}</p>
       </div>
-      {action ? <div className="page-action">{action}</div> : null}
+      {action ? <div className="page-action ledger-actions">{action}</div> : null}
     </header>
   );
 }
@@ -97,7 +97,7 @@ export function EmptyState({
 }) {
   return (
     <Card className="empty-state">
-      <h2>{title}</h2>
+      <h2 className="ledger-h2">{title}</h2>
       <p>{detail}</p>
       {action ? <div>{action}</div> : null}
     </Card>

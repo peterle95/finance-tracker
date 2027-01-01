@@ -1,29 +1,36 @@
 import {
   BarChart3,
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
   FileCheck2,
+  Layers,
   LayoutDashboard,
   LineChart,
+  LoaderCircle,
   Menu,
   Moon,
+  PanelLeft,
   ReceiptText,
+  Search,
   Settings,
   SlidersHorizontal,
+  Sun,
   Target,
   TrendingUp,
-  WalletCards
+  WalletCards,
+  X
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { cloneDocument } from "../shared/finance";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { cloneDocument, formatCurrency } from "../shared/finance";
 import { normalizeDefaultBehaviorSettings } from "../shared/behavior-settings";
 import { normalizeDefaultRangeSettings } from "../shared/range-settings";
+import { categoryLabels, REPORTING_SCOPES, SCOPE_LABELS, scopeOf, travelMode } from "../shared/travel-mode";
 import type {
   DataConnection,
   DataConflict,
   DataLoadResult,
   FinanceDocument,
   FinanceTransaction,
+  ReportingScope,
   TransactionType,
   TravelModeSettings
 } from "../shared/types";
@@ -39,8 +46,133 @@ import { ReportsScreen } from "./components/ReportsScreen";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { TransactionEditor } from "./components/TransactionEditor";
 import { TransactionsScreen } from "./components/TransactionsScreen";
-import { Button, LoadingScreen } from "./components/ui";
+import { Button } from "./components/ui";
 import { DEFAULT_KEYBOARD_NAVIGATION, normalizeKeyboardNavigationSettings, useKeyboardNavigation, type KeyboardNavigationSettings } from "./keyboard-navigation";
+import "./ledger-shell.css";
+
+const searchResultLimit = 20;
+
+function LedgerBrand() {
+  const gradient = useId();
+  return <div className="ledger-brand">
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <defs><linearGradient id={gradient} x2=".2" y2="1"><stop stopColor="#ffab0c" /><stop offset="1" stopColor="#ff7300" /></linearGradient></defs>
+      <path fill={`url(#${gradient})`} fillRule="evenodd" d="M20 5C25-2 32 1 32 8C39 8 42 15 35 20C42 25 39 32 32 32C32 39 25 42 20 35C15 42 8 39 8 32C1 32-2 25 5 20C-2 15 1 8 8 8C8 1 15-2 20 5ZM20 10Q19 19 10 20Q19 21 20 30Q21 21 30 20Q21 19 20 10Z" />
+    </svg>
+    <strong>Finance Tracker</strong>
+  </div>;
+}
+
+function TransactionSearch({ financeDocument, onEdit }: {
+  financeDocument: FinanceDocument;
+  onEdit: (type: TransactionType, transaction: FinanceTransaction, returnFocus: HTMLInputElement | null) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const search = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const resultsPanel = useRef<HTMLDivElement>(null);
+  const resultsId = useId();
+  const term = query.trim().toLocaleLowerCase();
+  const visible = open && term.length > 0;
+  const searchIndex = useMemo(() => {
+    if (!visible) return [];
+    const labels = categoryLabels(financeDocument, "all", ["Expense", "Income"]);
+    return (["Expense", "Income"] as const).flatMap((type) =>
+      (type === "Expense" ? financeDocument.expenses : financeDocument.incomes)
+        .map((transaction) => {
+          const activity = scopeOf(transaction);
+          const category = labels.label(transaction.category, activity);
+          const expense = type === "Expense";
+          const signedAmount = expense ? -transaction.amount : transaction.amount;
+          const sign = signedAmount < 0 || (expense && signedAmount === 0) ? "−" : "+";
+          const amount = sign + formatCurrency(Math.abs(signedAmount));
+          const text = [transaction.description, category, SCOPE_LABELS[activity], transaction.date,
+            transaction.behavior_date, amount, signedAmount, transaction.amount, type].join(" ").toLocaleLowerCase();
+          return { type, transaction, category, activity, amount, signedAmount, text };
+        }))
+      .sort((first, second) => second.transaction.date.localeCompare(first.transaction.date));
+  }, [financeDocument, visible]);
+  const results = searchIndex.filter(({ text }) => text.includes(term));
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)
+        || event.key.toLowerCase() !== "k" || document.querySelector("[role='dialog']")) return;
+      event.preventDefault();
+      input.current?.focus();
+      input.current?.select();
+      setOpen(true);
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !search.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [visible]);
+
+  useEffect(() => {
+    if (resultsPanel.current) resultsPanel.current.scrollTop = 0;
+  }, [term]);
+
+  return <div className="ledger-search" role="search" aria-label="Transactions" ref={search}
+    onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}
+    onKeyDown={(event) => {
+      if (!visible || event.nativeEvent.isComposing) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        input.current?.focus();
+        setOpen(false);
+      } else if (event.key === "ArrowDown" && event.target === input.current) {
+        const first = resultsPanel.current?.querySelector("button");
+        if (first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }}>
+    <label className="ledger-search-field">
+      <Search className="ledger-icon" aria-hidden="true" />
+      <input ref={input} type="search" aria-label="Search transactions" aria-keyshortcuts="Control+K Meta+K"
+        aria-controls={resultsId} autoComplete="off" placeholder="Search transactions..." value={query}
+        onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
+        onChange={(event) => { setQuery(event.target.value); setOpen(true); }} />
+    </label>
+    <span className="ledger-shell-sr" aria-live="polite">
+      {visible ? `${results.length} matching ${results.length === 1 ? "transaction" : "transactions"}` : ""}
+    </span>
+    <div id={resultsId} className="ledger-search-results" hidden={!visible} ref={resultsPanel}>
+      {visible && (results.length ? <>
+        <ul aria-label="Matching transactions">
+          {results.slice(0, searchResultLimit).map(({ type, transaction, category, activity, amount, signedAmount }, index) => (
+            <li key={`${type}-${activity}-${transaction.id ?? ""}-${index}`}>
+              <button type="button" className="ledger-search-result" onClick={() => {
+                setOpen(false);
+                onEdit(type, transaction, input.current);
+              }}>
+                <span>
+                  <strong>{transaction.description || category}</strong>
+                  <small>{category} · {transaction.date} · {SCOPE_LABELS[activity]}
+                    {transaction.behavior_date ? ` · Spent ${transaction.behavior_date}` : ""}</small>
+                </span>
+                <strong data-income={signedAmount > 0}>{amount}</strong>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {results.length > searchResultLimit ? <p>Showing {searchResultLimit} of {results.length} matches. Refine your search to see others.</p> : null}
+      </> : <p>No matching transactions.</p>)}
+    </div>
+  </div>;
+}
 
 function KeyboardNavigationFeedback({ active }: { active: boolean }) {
   const [helpOpen, setHelpOpen] = useState(false);
@@ -58,9 +190,9 @@ function KeyboardNavigationFeedback({ active }: { active: boolean }) {
   }, [active]);
 
   return <>
-    {active ? <span className="keyboard-active-indicator" role="status">Keyboard mode</span> : null}
-    {helpOpen ? <aside className="keyboard-help-overlay" aria-label="Keyboard navigation help">
-      <button type="button" className="icon-button keyboard-help-dismiss" onClick={() => setHelpOpen(false)} aria-label="Dismiss keyboard help">×</button>
+    {active ? <span className="keyboard-active-indicator ledger-keyboard-status" role="status">Keyboard mode</span> : null}
+    {helpOpen ? <aside className="keyboard-help-overlay ledger-keyboard-help" aria-label="Keyboard navigation help">
+      <button type="button" className="ledger-shell-icon-button keyboard-help-dismiss" onClick={() => setHelpOpen(false)} aria-label="Dismiss keyboard help"><X className="ledger-icon" aria-hidden="true" /></button>
       <strong>Keyboard mode</strong>
       <span>Type a hint to activate it. Press ? to hide this help.</span>
     </aside> : null}
@@ -79,8 +211,11 @@ const navigation: Array<{ page: Page; label: string; icon: typeof LayoutDashboar
   { page: "reports", label: "Reports", icon: BarChart3 },
   { page: "net-worth", label: "Net worth", icon: LineChart },
   { page: "projection", label: "Projection", icon: TrendingUp },
-  { page: "reconciliation", label: "Reconciliation", icon: FileCheck2 }
+  { page: "reconciliation", label: "Reconciliation", icon: FileCheck2 },
+  { page: "settings", label: "Settings", icon: Settings }
 ];
+
+const narrowNavigation = "(max-width: 1000px)";
 
 interface EditorState {
   type: TransactionType;
@@ -114,11 +249,21 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState<Page>("dashboard");
+  const [dashboardScope, setDashboardScope] = useState<ReportingScope | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [reducedMotion, setReducedMotion] = useState(initialReducedMotion);
   const [keyboardSettings, setKeyboardSettings] = useState<KeyboardNavigationSettings>(initialKeyboardNavigation);
   const [collapsed, setCollapsed] = useState(false);
+  const [compact, setCompact] = useState(() => window.matchMedia(narrowNavigation).matches);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerVisible = compact && drawerOpen;
+  const railCollapsed = !compact && collapsed;
+  const railRef = useRef<HTMLElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const restoreNavFocus = useRef(false);
+  const railId = useId();
   const [toast, setToast] = useState("");
   const toastTimer = useRef<number | undefined>(undefined);
   const [conflicts, setConflicts] = useState<DataConflict[]>([]);
@@ -147,6 +292,26 @@ export function App() {
     void loadData();
   }, []);
 
+  useEffect(() => {
+    const media = window.matchMedia(narrowNavigation);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches && railRef.current?.contains(document.activeElement)) restoreNavFocus.current = true;
+      setCompact(event.matches);
+      setDrawerOpen(false);
+    };
+    media.addEventListener?.("change", onChange);
+    return () => media.removeEventListener?.("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (drawerVisible) {
+      railRef.current?.querySelector<HTMLButtonElement>("[aria-current='page']")?.focus();
+    } else if (restoreNavFocus.current) {
+      restoreNavFocus.current = false;
+      toggleRef.current?.focus();
+    }
+  }, [compact, drawerVisible]);
+
   function showToast(message: string, transient = false) {
     window.clearTimeout(toastTimer.current);
     setToast(message);
@@ -165,6 +330,7 @@ export function App() {
   }
 
   async function loadData() {
+    setDashboardScope(null);
     setLoading(true);
     try {
       applyLoadResult(await window.finance.load());
@@ -181,27 +347,31 @@ export function App() {
   }
 
   async function chooseDataFile() {
+    setDashboardScope(null);
     setLoading(true);
     applyLoadResult(await window.finance.chooseDataFile());
   }
 
   async function createDataFile() {
+    setDashboardScope(null);
     setLoading(true);
     applyLoadResult(await window.finance.createDataFile());
   }
 
   async function persist(next: FinanceDocument, previous = financeDocument) {
     if (!previous) {
-      return;
+      return false;
     }
     if (previous === financeDocument) setDocument(next);
     setSaving(true);
     try {
       const result = await window.finance.saveDocument(previous, next);
       applyLoadResult(result, "Saved to the shared finance file.");
+      return true;
     } catch (error) {
       setDocument((current) => current === next ? previous : current);
       showToast(error instanceof Error ? error.message : "Save failed. Reload the file before trying again.");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -256,12 +426,15 @@ export function App() {
   }
 
   function navigate(next: Page) {
+    if (next !== page) setDashboardScope(null);
     setPage(next);
+    setDrawerOpen(false);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }
 
-  function openEditor(type: TransactionType, transaction?: FinanceTransaction) {
+  function openEditor(type: TransactionType, transaction?: FinanceTransaction, returnFocus?: HTMLElement | null) {
     if (!financeDocument) return;
-    editorReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    editorReturnFocus.current = returnFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setEditor({ type, transaction, document: financeDocument });
   }
 
@@ -281,9 +454,9 @@ export function App() {
   }, [conflictFile]);
 
   const conflictNotice = <>
-    {toast || conflicts.length ? <div className="toast" role="status" aria-live="polite">
+    {toast || conflicts.length ? <div className="toast ledger-toast" role="status" aria-live="polite">
       {toast ? <div>{toast}</div> : null}
-      {conflicts.length ? <button className="conflict-notice" disabled={saving} aria-label="Resolve sync conflicts" onClick={() => {
+      {conflicts.length ? <button type="button" className="conflict-notice ledger-conflict-notice" disabled={saving} aria-label="Resolve sync conflicts" onClick={() => {
         conflictReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setConflictFile(conflicts[0].fileName);
       }}>
@@ -298,20 +471,24 @@ export function App() {
   </>;
 
   if (loading) {
-    return <LoadingScreen />;
+    return <main className="ledger-shell ledger-setup">
+      <div className="ledger-loading">
+        <LedgerBrand />
+        <LoaderCircle className="ledger-loading-icon" aria-hidden="true" />
+        <p>Loading your finances…</p>
+      </div>
+    </main>;
   }
 
   if (!financeDocument) {
     return (
-      <main className="connect-screen">
-        <div className="connect-orb" />
-        <section className="connect-card">
-          <div className="brand-mark">F</div>
-          <p className="eyebrow">Finance Tracker Modern</p>
+      <main className="ledger-shell ledger-setup">
+        <section className="ledger-connect-card ledger-page">
+          <LedgerBrand />
           <h1>Connect your shared finance directory</h1>
           <p>Choose a directory containing modern finance data files or a legacy <code>finance_data.json</code> to migrate.</p>
-          {connection.message ? <p className="error-copy">{connection.message}</p> : null}
-          <div className="connect-actions">
+          {connection.message ? <p className="ledger-connect-error">{connection.message}</p> : null}
+          <div className="connect-actions ledger-connect-actions">
             <Button onClick={() => void chooseDataFile()}>Choose data directory</Button>
             <Button variant="secondary" onClick={() => void createDataFile()}>Create in directory</Button>
           </div>
@@ -323,8 +500,10 @@ export function App() {
   }
 
   const activeDocument = financeDocument;
+  const activityScope = dashboardScope ?? travelMode(activeDocument.budget_settings).defaultReporting;
   const defaultRanges = normalizeDefaultRangeSettings(activeDocument.budget_settings.default_ranges);
   const defaultBehaviors = normalizeDefaultBehaviorSettings(activeDocument.budget_settings.default_behaviors);
+  const connectionName = connection.path?.split(/[\\/]/).filter(Boolean).at(-1) ?? connection.path ?? "No connected file";
 
   function updateTravelMode(settings: TravelModeSettings) {
     const updated = cloneDocument(activeDocument);
@@ -337,7 +516,7 @@ export function App() {
       case "transactions":
         return <TransactionsScreen document={activeDocument} onAdd={openEditor} onEdit={openEditor} onDelete={deleteTransaction} />;
       case "budget":
-        return <BudgetScreen document={activeDocument} defaultRanges={defaultRanges} defaultBehaviors={defaultBehaviors} onSave={(next) => void persist(next)} />;
+        return <BudgetScreen document={activeDocument} defaultRanges={defaultRanges} defaultBehaviors={defaultBehaviors} onSave={persist} />;
       case "category-limits":
         return <CategoryLimitsScreen document={activeDocument} saving={saving} onModeChange={(mode) => updateTravelMode({ recording_mode: mode })} onSave={(next) => void persist(next)} />;
       case "goals":
@@ -345,7 +524,7 @@ export function App() {
       case "reports":
         return <ReportsScreen document={activeDocument} defaultRanges={defaultRanges} defaultBehaviors={defaultBehaviors} onExport={(name, text) => void exportText(name, text)} />;
       case "net-worth":
-        return <NetWorthScreen document={activeDocument} defaultBehaviors={defaultBehaviors} defaultNetWorthPeriod={activeDocument.budget_settings.defaultNetWorthPeriod} defaultNetWorthBreakdownPeriod={activeDocument.budget_settings.defaultNetWorthBreakdownPeriod} onSave={(next) => void persist(next)} onExport={(name, text) => void exportText(name, text)} />;
+        return <NetWorthScreen document={activeDocument} defaultBehaviors={defaultBehaviors} defaultNetWorthPeriod={activeDocument.budget_settings.defaultNetWorthPeriod} defaultNetWorthBreakdownPeriod={activeDocument.budget_settings.defaultNetWorthBreakdownPeriod} onSave={persist} onExport={(name, text) => void exportText(name, text)} />;
       case "projection":
         return <ProjectionScreen document={activeDocument} defaultRanges={defaultRanges} defaultBehaviors={defaultBehaviors} onExport={(name, text) => void exportText(name, text)} />;
       case "reconciliation":
@@ -362,47 +541,86 @@ export function App() {
         }} onDefaultNetWorthPeriodChange={(value) => { const updated = cloneDocument(activeDocument); updated.budget_settings.defaultNetWorthPeriod = value; void persist(updated); }} onDefaultNetWorthBreakdownPeriodChange={(value) => { const updated = cloneDocument(activeDocument); updated.budget_settings.defaultNetWorthBreakdownPeriod = value; void persist(updated); }} onChooseFile={() => void chooseDataFile()} onCreateFile={() => void createDataFile()} onReload={() => void loadData()} />;
       case "dashboard":
       default:
-        return <DashboardScreen document={activeDocument} defaultRanges={defaultRanges} defaultBehaviors={defaultBehaviors} onAddTransaction={openEditor} onNavigate={(next) => navigate(next as Page)} />;
+        return <DashboardScreen document={activeDocument} activityScope={activityScope} defaultRanges={defaultRanges} defaultBehaviors={defaultBehaviors} onAddTransaction={openEditor} onNavigate={navigate} />;
     }
   }
 
   return (
-    <div className={"app-shell " + (collapsed ? "sidebar-collapsed" : "")}>
-      <KeyboardNavigationFeedback active={keyboardNavigation.active} />
-      <aside className="sidebar" data-keyboard-region="sidebar">
-        <div className="sidebar-brand">
-          <div className="brand-mark">F</div>
-          <div className="brand-copy"><strong>Finance</strong><span>Tracker Modern</span></div>
-          <button className="icon-button sidebar-toggle" onClick={() => setCollapsed((value) => !value)} aria-label="Toggle navigation">
-            {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-          </button>
+    <div className="app-shell ledger-shell" data-collapsed={railCollapsed}>
+      <aside className="ledger-rail" id={railId} ref={railRef} data-keyboard-region="sidebar" aria-label="Finance Tracker"
+        hidden={compact && !drawerOpen} role={drawerVisible ? "dialog" : undefined} aria-modal={drawerVisible || undefined}
+        onKeyDown={(event) => {
+          if (drawerVisible && event.key === "Escape") setDrawerOpen(false);
+        }}>
+        <div className="ledger-rail-brand">
+          <LedgerBrand />
+          {drawerVisible ? <button type="button" className="ledger-shell-icon-button" onClick={() => setDrawerOpen(false)} aria-label="Close navigation">
+            <X className="ledger-icon" aria-hidden="true" />
+          </button> : null}
         </div>
-        <nav>
-          <p className="nav-label">Workspace</p>
+        <nav className="ledger-nav" aria-label="Workspace">
+          <p className="ledger-nav-label">Workspace</p>
           {navigation.map((entry) => {
             const Icon = entry.icon;
-            return <button key={entry.page} className={page === entry.page ? "active" : ""} onClick={() => navigate(entry.page)}><Icon size={18} /><span>{entry.label}</span></button>;
+            return <div key={entry.page}>
+              {entry.page === "settings" ? <p className="ledger-nav-label ledger-nav-application">Application</p> : null}
+              <button type="button" className="ledger-nav-item" aria-current={page === entry.page ? "page" : undefined}
+                aria-label={entry.label} title={railCollapsed ? entry.label : undefined} onClick={() => navigate(entry.page)}>
+                <Icon className="ledger-icon" aria-hidden="true" /><span>{entry.label}</span>
+              </button>
+            </div>;
           })}
-          <p className="nav-label nav-lower">Application</p>
-          <button className={page === "settings" ? "active" : ""} onClick={() => navigate("settings")}><Settings size={18} /><span>Settings</span></button>
         </nav>
-        <div className="sidebar-footer">
-          <span className="connection-dot" />
-          <div><strong>Connected</strong><span>{connection.path?.split(/[\\/]/).at(-1) ?? "finance_data.json"}</span></div>
+        <div className="ledger-connection" title={connection.path ?? "No connected file"}>
+          <span className="ledger-connection-dot" data-connected={connection.isConnected} aria-hidden="true" />
+          <div className={railCollapsed ? "ledger-shell-sr" : undefined}>
+            <strong>{connection.isConnected ? "Connected" : "Not connected"}</strong>
+            <small>
+              <span aria-hidden="true">{connectionName}</span>
+              <span className="ledger-shell-sr">{connection.path ?? "No connected file"}</span>
+            </small>
+          </div>
         </div>
       </aside>
 
-      <main className="main-panel">
-        <header className="topbar" data-keyboard-region="header">
-          <button className="icon-button mobile-menu" onClick={() => setCollapsed((value) => !value)} aria-label="Toggle menu"><Menu size={20} /></button>
-          <div className="topbar-path"><span className="connection-dot" />{connection.path ?? "No connected file"}</div>
-          <div className="topbar-actions">
-            {saving ? <span className="saving-status">Saving…</span> : null}
-            <button className="icon-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Toggle theme"><Moon size={18} /></button>
+      {drawerVisible ? <div className="ledger-rail-shade" aria-hidden="true" onClick={() => setDrawerOpen(false)} /> : null}
+
+      <main className="main-panel ledger-main" inert={drawerVisible}>
+        <KeyboardNavigationFeedback active={keyboardNavigation.active} />
+        <header className="topbar ledger-header" data-keyboard-region="header">
+          <div className="ledger-header-nav">
+            <button type="button" className="ledger-shell-icon-button" ref={toggleRef}
+              aria-controls={railId} aria-expanded={compact ? drawerOpen : !collapsed}
+              aria-label={compact ? "Toggle menu" : "Toggle navigation"} title="Toggle navigation" onClick={() => {
+                if (compact) {
+                  restoreNavFocus.current = true;
+                  setDrawerOpen(true);
+                } else {
+                  setCollapsed((value) => !value);
+                }
+              }}>
+              {compact ? <Menu className="ledger-icon" aria-hidden="true" /> : <PanelLeft className="ledger-icon" aria-hidden="true" />}
+            </button>
+            {saving ? <span className="ledger-saving" aria-live="polite">Saving…</span> : null}
+          </div>
+          <TransactionSearch financeDocument={activeDocument} onEdit={openEditor} />
+          <div className="ledger-header-actions">
+            <button type="button" className="ledger-shell-icon-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              aria-label="Toggle theme" aria-pressed={theme === "dark"} title="Toggle theme">
+              {theme === "dark" ? <Moon className="ledger-icon" aria-hidden="true" /> : <Sun className="ledger-icon" aria-hidden="true" />}
+            </button>
+            {page === "dashboard" ? <label className="ledger-shell-scope" title="Dashboard activity scope">
+              <Layers className="ledger-icon" aria-hidden="true" />
+              <span aria-hidden="true">{activityScope === "all" ? "All activity" : SCOPE_LABELS[activityScope]}</span>
+              <ChevronDown className="ledger-icon ledger-scope-chevron" aria-hidden="true" />
+              <select aria-label="Dashboard activity scope" value={activityScope} onChange={(event) => setDashboardScope(event.target.value as ReportingScope)}>
+                {REPORTING_SCOPES.map((scope) => <option key={scope} value={scope}>{scope === "all" ? "All activity" : SCOPE_LABELS[scope]}</option>)}
+              </select>
+            </label> : null}
           </div>
         </header>
         {conflictNotice}
-        <div className="page-scroll" data-keyboard-region="main">{content()}</div>
+        <div className="page-scroll ledger-scroll" ref={scrollRef} data-keyboard-region="main">{content()}</div>
       </main>
 
       {editor ? (

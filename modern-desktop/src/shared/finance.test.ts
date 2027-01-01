@@ -14,6 +14,7 @@ import {
   makeTransaction,
   mergeDocuments,
   monthlyGoalAllocation,
+  monthOffset,
   monthTransactions,
   netWorthTrendProjection,
   negativeCarryover,
@@ -24,6 +25,12 @@ import {
 } from "./finance";
 
 describe("shared finance compatibility", () => {
+  it("offsets calendar months without changing the result by time zone", () => {
+    expect(monthOffset("2026-01", 0)).toBe("2026-01");
+    expect(monthOffset("2026-01", -1)).toBe("2025-12");
+    expect(monthOffset("2025-12", 1)).toBe("2026-01");
+  });
+
   it("preserves unknown root and budget fields during a save merge", () => {
     const current = defaultDocument();
     current.desktop_only = { retain: true };

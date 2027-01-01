@@ -1,8 +1,8 @@
+import { useId } from "react";
 import {
   Area,
   CartesianGrid,
   ComposedChart,
-  Legend,
   Line,
   ReferenceLine,
   ResponsiveContainer,
@@ -12,8 +12,11 @@ import {
 } from "recharts";
 import { dailyBudgetDevelopment, formatCurrency, monthDays } from "../../shared/finance";
 import type { FinanceDocument } from "../../shared/types";
-import { tooltipStyle, tooltipTextStyle } from "./chartStyles";
 import { Card } from "./ui";
+
+const axisNumber = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
+const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const monthName = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
 function BudgetTooltip({
   active,
@@ -31,10 +34,9 @@ function BudgetTooltip({
   const dailyTarget = payload.find((entry) => entry.dataKey === "dailyTarget")?.value ?? 0;
   const remainingBudget = payload.find((entry) => entry.dataKey === "remainingBudget")?.value ?? 0;
   return (
-    <div style={{ ...tooltipStyle, padding: "0.65rem 0.8rem" }}>
-      <p style={{ margin: "0 0 0.35rem", fontWeight: 700 }}>Day {label}</p>
-      <p style={{ ...tooltipTextStyle, margin: "0.2rem 0" }}>Daily target: {formatCurrency(Number(dailyTarget))}</p>
-      <p style={{ ...tooltipTextStyle, margin: "0.2rem 0" }}>Remaining budget: {formatCurrency(Number(remainingBudget))}</p>
+    <div className="ledger-budget-tooltip" role="status" aria-atomic="true">
+      <strong><span className="ledger-budget-sr-only">Remaining budget: </span>{formatCurrency(Number(remainingBudget))}</strong>
+      <span>Day {label} · Daily target: {formatCurrency(Number(dailyTarget))}</span>
     </div>
   );
 }
@@ -43,16 +45,23 @@ export function BudgetDepletionChart({
   document,
   month,
   includeNegativeCarryover = false,
-  carryoverMonths = 1
+  carryoverMonths = 1,
+  now: today = new Date()
 }: {
   document: FinanceDocument;
   month: string;
   includeNegativeCarryover?: boolean;
   carryoverMonths?: number;
+  now?: Date;
 }) {
-  const points = dailyBudgetDevelopment(document, month, includeNegativeCarryover, new Date(), carryoverMonths);
-  const today = new Date();
+  const chartId = useId();
   const todayMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  const todayDay = today.getDate();
+  const isCurrent = month === todayMonth;
+  const days = monthDays(month);
+  const [year, monthNumber] = month.split("-").map(Number);
+  const monthDate = new Date(Date.UTC(year, monthNumber - 1, 15));
+  const points = dailyBudgetDevelopment(document, month, includeNegativeCarryover, today, carryoverMonths);
   const chartData = points.map((point) => ({
     ...point,
     positiveBalance: Math.max(point.remainingBudget, 0),
@@ -60,27 +69,48 @@ export function BudgetDepletionChart({
   }));
 
   return (
-    <Card className="chart-card budget-depletion-card">
-      <div className="card-heading">
-        <div><p className="eyebrow">Daily development</p><h2>Budget depletion</h2></div>
+    <Card className="ledger-budget-chart" aria-labelledby={`${chartId}-heading`}>
+      <div className="ledger-heading">
+        <h2 className="ledger-h2" id={`${chartId}-heading`}>Budget depletion</h2>
+        <span className="ledger-budget-pill">{isCurrent ? `Today · ${monthDay.format(today)}` : Number.isFinite(monthDate.getTime()) ? monthName.format(monthDate) : month}</span>
       </div>
-      {chartData.length ? (
-        <ResponsiveContainer width="100%" height={350}>
-          <ComposedChart data={chartData} margin={{ top: 12, right: 18, left: 6, bottom: 8 }}>
-            <CartesianGrid stroke="rgba(162, 196, 187, 0.12)" strokeDasharray="3 3" />
-            <XAxis type="number" dataKey="day" domain={[1, monthDays(month)]} allowDecimals={false} tickLine={false} axisLine={false} label={{ value: "Day of month", position: "insideBottom", offset: -4 }} />
-            <YAxis tickFormatter={(value) => formatCurrency(Number(value))} tickLine={false} axisLine={false} width={82} />
-            <Tooltip content={<BudgetTooltip />} />
-            <Legend />
-            <ReferenceLine y={0} stroke="#94a3b8" />
-            {month === todayMonth && <ReferenceLine x={today.getDate()} stroke="#f5c451" strokeWidth={2} label={{ value: "Today", position: "insideTop", fill: "#f5c451" }} />}
-            <Area type="monotone" dataKey="positiveBalance" name="Positive balance" stroke="transparent" fill="#2dd4bf" fillOpacity={0.16} isAnimationActive={false} />
-            <Area type="monotone" dataKey="negativeBalance" name="Negative balance" stroke="transparent" fill="#fb7185" fillOpacity={0.2} isAnimationActive={false} />
-            <Line type="monotone" dataKey="remainingBudget" name="Remaining budget" stroke="#2dd4bf" strokeWidth={3} dot={{ r: 3 }} isAnimationActive={false} />
-            <Line type="monotone" dataKey="dailyTarget" name="Daily target" stroke="#f5c451" strokeWidth={2} strokeDasharray="7 5" dot={{ r: 3 }} isAnimationActive={false} />
-          </ComposedChart>
-        </ResponsiveContainer>
-      ) : <p className="muted-copy">No data for this month yet.</p>}
+      {chartData.length ? <>
+        <div className="ledger-budget-plot">
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart accessibilityLayer data={chartData} margin={{ top: 12, right: 10, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id={`${chartId}-positive`} x1="0" x2="0" y1="0" y2="1">
+                  <stop stopColor="var(--orange)" stopOpacity={0.19} /><stop offset="1" stopColor="var(--orange)" stopOpacity={0.025} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} stroke="var(--line)" />
+              <XAxis type="number" dataKey="day" domain={[1, days]} ticks={[1, 5, 10, 15, 20, 25, days]} allowDecimals={false}
+                tick={{ fill: "var(--axis)", fontSize: "0.86em" }} tickLine={false} axisLine={false} tickMargin={7}
+                label={{ value: "Day of month", position: "insideBottom", fill: "var(--axis)", fontSize: "0.82em" }} height={42} />
+              <YAxis tickFormatter={(value) => axisNumber.format(Number(value))} tick={{ fill: "var(--axis)", fontSize: "0.86em" }}
+                tickLine={false} axisLine={false} width={37} />
+              <Tooltip content={<BudgetTooltip />} defaultIndex={isCurrent ? todayDay - 1 : month < todayMonth ? days - 1 : 0}
+                cursor={{ stroke: "var(--edge)", strokeDasharray: "3 3" }} isAnimationActive={false} />
+              <ReferenceLine y={0} stroke="var(--edge)" />
+              {isCurrent ? <ReferenceLine x={todayDay} stroke="var(--orange)" strokeDasharray="4 4"
+                label={{ value: "Today", position: "insideTop", fill: "var(--axis)", fontSize: "0.82em" }} /> : null}
+              <Area type="monotone" dataKey="positiveBalance" name="Positive balance" stroke="none" fill={`url(#${chartId}-positive)`}
+                fillOpacity={1} baseValue={0} isAnimationActive={false} />
+              <Area type="monotone" dataKey="negativeBalance" name="Negative balance" stroke="none" fill="var(--red)"
+                fillOpacity={0.16} baseValue={0} isAnimationActive={false} />
+              <Line type="monotone" dataKey="remainingBudget" name="Remaining budget" stroke="var(--orange)" strokeWidth={2.5} dot={false}
+                activeDot={{ stroke: "var(--orange)", fill: "var(--paper)", strokeWidth: 2, r: 4 }} isAnimationActive={false} />
+              <Line type="monotone" dataKey="dailyTarget" name="Daily target" stroke="var(--axis)" strokeWidth={1.5} strokeDasharray="4 5"
+                dot={false} isAnimationActive={false} />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+        <ul className="ledger-budget-keys" aria-label="Chart legend">
+          <li data-series="balance">Flexible balance</li>
+          <li data-series="target">Daily target</li>
+          {chartData.some((point) => point.negativeBalance < 0) ? <li data-series="deficit">Negative balance</li> : null}
+        </ul>
+      </> : <p className="ledger-budget-empty">No data for this month yet.</p>}
     </Card>
   );
 }

@@ -1,0 +1,163 @@
+.ledger-transaction-editor .ledger-fields {
+  align-items: start;
+}
+
+.ledger-transaction-editor .ledger-fields > :only-child {
+  grid-column: 1 / -1;
+}
+
+.ledger-transaction-editor .ledger-control:is([type="date"], [type="number"]) {
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-transaction-editor .ledger-transaction-bnpl {
+  gap: 0.55rem;
+  padding: 0.68rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--chip);
+  color: var(--ledger-text);
+  cursor: pointer;
+}
+
+.ledger-transaction-bnpl > input {
+  padding: 0;
+}
+
+.ledger-transaction-bnpl:has(:disabled) {
+  opacity: 0.64;
+  cursor: not-allowed;
+}
+
+.ledger-dialog.ledger-conflict-resolver {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+}
+
+.ledger-conflict-resolver .ledger-dialog-heading,
+.ledger-conflict-resolver .ledger-dialog-actions {
+  margin-block: 0;
+}
+
+.ledger-conflict-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.65rem;
+}
+
+.ledger-conflict-toolbar .ledger-field {
+  flex: 1 1 15rem;
+  min-inline-size: 0;
+}
+
+.ledger-conflict-resolver p {
+  overflow-wrap: anywhere;
+}
+
+.ledger-conflict-paths,
+.ledger-conflict-confirmation {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--chip);
+  color: var(--ledger-text);
+  font-size: 0.93em;
+}
+
+.ledger-conflict-resolver :is(.ledger-conflict-paths, .ledger-conflict-confirmation) code {
+  color: var(--ink);
+}
+
+.ledger-conflict-resolver .ledger-conflict-error {
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.65rem;
+  background: var(--rose);
+  color: var(--red);
+}
+
+.ledger-conflict-table-scroll {
+  max-block-size: 45dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+}
+
+.ledger-conflict-comparison {
+  min-inline-size: 36rem;
+  table-layout: fixed;
+  font-size: 0.9em;
+}
+
+.ledger-conflict-comparison :is(th, td) {
+  padding: 0.72rem 0.85rem;
+  border-color: var(--line);
+  color: var(--ledger-text);
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ledger-conflict-comparison thead th {
+  background: var(--chip);
+  color: var(--soft);
+  font-size: 0.9em;
+  font-weight: 590;
+  letter-spacing: 0.055em;
+}
+
+.ledger-conflict-comparison thead th:first-child {
+  inline-size: 27%;
+}
+
+.ledger-conflict-comparison tbody th {
+  background: var(--rail);
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 590;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.ledger-conflict-comparison tbody tr:last-child > :is(th, td) {
+  border-block-end: 0;
+}
+
+.ledger-conflict-comparison tbody tr:hover td {
+  background: var(--rail);
+}
+
+.ledger-conflict-comparison pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.93em;
+}
+
+.ledger-conflict-confirmation {
+  gap: 0.6rem;
+  border-color: var(--edge);
+}
+
+.ledger-conflict-confirmation .ledger-h3 {
+  color: var(--ink);
+  font-size: 1.14em;
+  font-weight: 590;
+  letter-spacing: -0.025em;
+}
+
+@media (pointer: coarse) {
+  .ledger-transaction-editor .ledger-transaction-bnpl {
+    min-block-size: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ledger-conflict-resolver .spin {
+    animation: none;
+  }
+}
