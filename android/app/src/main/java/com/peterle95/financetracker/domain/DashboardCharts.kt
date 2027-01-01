@@ -339,16 +339,14 @@ object DashboardCharts {
         val settings = BudgetSettings.fromJson(budgetSettings)
         val yearMonth = YearMonth.parse(month)
         val daysInMonth = yearMonth.lengthOfMonth()
-        val dailySavingsGoal = settings.dailySavingsGoal
+        val scopedTransactions = transactions.filter { scope.includes(it.scope) }
         val monthlyBudget = if (scope.includesRecurring) {
-            BudgetMath.activeMonthlyIncome(settings, month) -
-                BudgetMath.activeFixedCosts(settings, month).sumOf { it.amount } -
-                (dailySavingsGoal * daysInMonth)
+            BudgetMath.computeNetAvailableForSpending(settings, scopedTransactions, month, ReportDateMode.Normal)
         } else null
         val dailySpend = mutableMapOf<Int, Double>()
 
-        transactions
-            .filter { it.type == TransactionType.Expense && scope.includes(it.scope) && it.reportMonth(dateMode) == month }
+        scopedTransactions
+            .filter { it.type == TransactionType.Expense && it.reportMonth(dateMode) == month }
             .forEach { row ->
                 val day = row.reportDate(dateMode).parseIsoDateOrNull()?.dayOfMonth ?: return@forEach
                 dailySpend[day] = (dailySpend[day] ?: 0.0) + row.amount

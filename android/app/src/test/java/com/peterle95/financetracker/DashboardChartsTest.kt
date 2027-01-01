@@ -206,10 +206,32 @@ class DashboardChartsTest {
         )
 
         assertEquals(listOf(1, 2), chart.days)
-        assertEquals(700.0, requireNotNull(chart.monthlyBudget), 0.0)
+        assertEquals(900.0, requireNotNull(chart.monthlyBudget), 0.0)
         assertEquals(listOf(40.0, 65.0), chart.cumulativeSpending)
-        assertEquals(700.0 / 30.0, chart.budgetPace[0], 0.0001)
-        assertEquals(700.0 * 2.0 / 30.0, chart.budgetPace[1], 0.0001)
+        assertEquals(900.0 / 30.0, chart.budgetPace[0], 0.0001)
+        assertEquals(900.0 * 2.0 / 30.0, chart.budgetPace[1], 0.0001)
+    }
+
+    @Test
+    fun spendingPaceUsesScopedBookedIncomeIndependentOfTheSpendingDateFilter() {
+        val homeIncome = transactions.last()
+        val rows = transactions + listOf(
+            homeIncome.copy(date = "2026-07-01", behaviorDate = "2026-06-20", amount = 300.0),
+            homeIncome.copy(owner = CategoryOwner(TransactionType.Income, "travel-gift", CategoryScope.Travel), amount = 100.0),
+        )
+        val today = LocalDate.of(2026, 6, 30)
+        fun chart(scope: ReportScope, mode: ReportDateMode) =
+            DashboardCharts.buildSpendingPaceChart(rows, budgetSettings, "2026-06", today, mode, scope)
+
+        val homeBooked = chart(ReportScope.Home, ReportDateMode.Normal)
+        val homeSpending = chart(ReportScope.Home, ReportDateMode.BNPL)
+        val allSpending = chart(ReportScope.All, ReportDateMode.BNPL)
+        assertEquals(900.0, homeBooked.budgetPace.last(), 0.0)
+        assertEquals(homeBooked.budgetPace, homeSpending.budgetPace)
+        assertEquals(1_000.0, allSpending.budgetPace.last(), 0.0)
+        assertEquals(65.0, homeBooked.cumulativeSpending.last(), 0.0)
+        assertEquals(140.0, homeSpending.cumulativeSpending.last(), 0.0)
+        assertTrue(chart(ReportScope.Travel, ReportDateMode.BNPL).budgetPace.isEmpty())
     }
 
     @Test
