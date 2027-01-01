@@ -351,9 +351,9 @@ object FinanceJsonCodec {
 
     fun allocateSavingsGoal(document: FinanceDocument, key: String, amount: Double): FinanceDocument =
         updateBudgetSettings(document) { settings ->
-            require(amount >= 0.0) { "Allocation cannot be negative." }
+            require(amount.isFinite() && amount >= 0.0) { "Allocation must be a non-negative number." }
             val available = SavingsGoals.availableForGoal(settings, key)
-            require(amount <= available) { "Insufficient savings. Available: ${"%.2f".format(available)}" }
+            require(amount <= available + 1e-9) { "Insufficient savings. Available: ${"%.2f".format(available)}" }
 
             var found = false
             val updatedGoals = settings.savingsGoals.map { goal ->
@@ -377,6 +377,25 @@ object FinanceJsonCodec {
             }
             require(found) { "Goal not found." }
             settings.copy(savingsGoals = updatedGoals)
+        }
+
+    fun setSavingsGoalArchived(document: FinanceDocument, key: String, archived: Boolean): FinanceDocument =
+        updateBudgetSettings(document) { settings ->
+            require(settings.savingsGoals.any { it.key == key }) { "Goal not found." }
+            settings.copy(
+                savingsGoals = settings.savingsGoals.map { goal ->
+                    if (goal.key != key || goal.isArchived == archived) {
+                        goal
+                    } else {
+                        goal.copy(
+                            extraJson = JsonObject(
+                                if (archived) goal.extraJson + ("archived" to JsonPrimitive(true))
+                                else goal.extraJson - "archived",
+                            ),
+                        )
+                    }
+                },
+            )
         }
 
     fun deleteSavingsGoal(document: FinanceDocument, key: String): FinanceDocument =

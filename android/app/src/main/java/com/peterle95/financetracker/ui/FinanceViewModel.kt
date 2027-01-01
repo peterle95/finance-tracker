@@ -392,15 +392,16 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun addSavingsGoal(name: String, description: String, targetAmount: String, priority: String, targetDate: String) {
-        viewModelScope.launch {
-            runCatching {
-                repository.addSavingsGoal(savingsGoalFromInput(name, description, targetAmount, priority, targetDate))
-            }.onSuccess {
-                messages.emit("Goal added.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not add goal.")
-            }
+    fun addSavingsGoal(
+        name: String,
+        description: String,
+        targetAmount: String,
+        priority: String,
+        targetDate: String,
+        onResult: (Boolean) -> Unit = {},
+    ) {
+        saveGoalChange("Goal added.", "Could not add goal.", onResult) {
+            repository.addSavingsGoal(savingsGoalFromInput(name, description, targetAmount, priority, targetDate))
         }
     }
 
@@ -411,57 +412,55 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         targetAmount: String,
         priority: String,
         targetDate: String,
+        onResult: (Boolean) -> Unit = {},
+    ) {
+        saveGoalChange("Goal updated.", "Could not update goal.", onResult) {
+            require(key.isNotBlank()) { "Select a goal to update." }
+            repository.updateSavingsGoal(
+                key = key,
+                goal = savingsGoalFromInput(name, description, targetAmount, priority, targetDate),
+            )
+        }
+    }
+
+    fun allocateSavingsGoal(key: String, amount: String, onResult: (Boolean) -> Unit = {}) {
+        saveGoalChange("Goal allocation updated.", "Could not allocate savings.", onResult) {
+            require(key.isNotBlank()) { "Select a goal to allocate savings." }
+            repository.allocateSavingsGoal(key, parseAmount(amount, "Allocation"))
+        }
+    }
+
+    fun setSavingsGoalArchived(key: String, archived: Boolean, onResult: (Boolean) -> Unit = {}) {
+        saveGoalChange(if (archived) "Goal archived." else "Goal restored.", "Could not change goal status.", onResult) {
+            repository.setSavingsGoalArchived(key, archived)
+        }
+    }
+
+    fun deleteSavingsGoal(key: String, onResult: (Boolean) -> Unit = {}) {
+        saveGoalChange("Goal deleted.", "Could not delete goal.", onResult) {
+            require(key.isNotBlank()) { "Select a goal to delete." }
+            repository.deleteSavingsGoal(key)
+        }
+    }
+
+    fun autoDistributeSavings(onResult: (Boolean) -> Unit = {}) {
+        saveGoalChange("Savings distributed across goals.", "Could not distribute savings.", onResult) {
+            repository.autoDistributeSavings()
+        }
+    }
+
+    private fun saveGoalChange(
+        success: String,
+        failure: String,
+        onResult: (Boolean) -> Unit,
+        change: suspend () -> Unit,
     ) {
         viewModelScope.launch {
-            runCatching {
-                require(key.isNotBlank()) { "Select a goal to update." }
-                repository.updateSavingsGoal(
-                    key = key,
-                    goal = savingsGoalFromInput(name, description, targetAmount, priority, targetDate),
-                )
-            }.onSuccess {
-                messages.emit("Goal updated.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not update goal.")
-            }
-        }
-    }
-
-    fun allocateSavingsGoal(key: String, amount: String) {
-        viewModelScope.launch {
-            runCatching {
-                require(key.isNotBlank()) { "Select a goal to allocate savings." }
-                repository.allocateSavingsGoal(key, parseAmount(amount, "Allocation"))
-            }.onSuccess {
-                messages.emit("Goal allocation updated.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not allocate savings.")
-            }
-        }
-    }
-
-    fun deleteSavingsGoal(key: String) {
-        viewModelScope.launch {
-            runCatching {
-                require(key.isNotBlank()) { "Select a goal to delete." }
-                repository.deleteSavingsGoal(key)
-            }.onSuccess {
-                messages.emit("Goal deleted.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not delete goal.")
-            }
-        }
-    }
-
-    fun autoDistributeSavings() {
-        viewModelScope.launch {
-            runCatching {
-                repository.autoDistributeSavings()
-            }.onSuccess {
-                messages.emit("Savings distributed across goals.")
-            }.onFailure {
-                messages.emit(it.message ?: "Could not distribute savings.")
-            }
+            val result = runCatching { change() }
+            val error = result.exceptionOrNull()
+            if (error is CancellationException) throw error
+            onResult(result.isSuccess)
+            messages.emit(if (error == null) success else error.message ?: failure)
         }
     }
 
@@ -577,7 +576,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         val trimmedName = name.trim()
         require(trimmedName.isNotBlank()) { "Goal name cannot be empty." }
         val parsedTarget = parseAmount(targetAmount, "Target amount")
-        require(parsedTarget > 0.0) { "Target amount must be greater than zero." }
+        require(parsedTarget.isFinite() && parsedTarget > 0.0) { "Target amount must be greater than zero." }
         val normalizedPriority = priority.takeIf { it in setOf("High", "Medium", "Low") } ?: "Medium"
         return SavingsGoal(
             name = trimmedName,

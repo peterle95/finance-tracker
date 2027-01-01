@@ -250,6 +250,9 @@ class FinanceRepository(context: Context) {
     suspend fun allocateSavingsGoal(key: String, amount: Double) = mutateOwner(FileOwner.SavingsGoals) {
         FinanceJsonCodec.allocateSavingsGoal(it, key, amount)
     }
+    suspend fun setSavingsGoalArchived(key: String, archived: Boolean) = mutateOwner(FileOwner.SavingsGoals) {
+        FinanceJsonCodec.setSavingsGoalArchived(it, key, archived)
+    }
     suspend fun deleteSavingsGoal(key: String) = mutateOwner(FileOwner.SavingsGoals) {
         FinanceJsonCodec.deleteSavingsGoal(it, key)
     }

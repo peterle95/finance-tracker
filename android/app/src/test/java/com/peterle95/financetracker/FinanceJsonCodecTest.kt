@@ -6,6 +6,7 @@ import com.peterle95.financetracker.domain.AssetBalances
 import com.peterle95.financetracker.domain.CategoryDefaults
 import com.peterle95.financetracker.domain.Loan
 import com.peterle95.financetracker.domain.SavingsGoal
+import com.peterle95.financetracker.domain.SavingsGoals
 import com.peterle95.financetracker.domain.TransactionType
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -384,6 +385,29 @@ class FinanceJsonCodecTest {
             .jsonObject
 
         assertFalse(trip.containsKey("monthly_allocation"))
+    }
+
+    @Test
+    fun archivedSavingsGoalsKeepTheirAllocationAcrossDistributionAndRestore() {
+        val original = FinanceJsonCodec.parse(savingsGoalsJson)
+        val trip = original.budgetSettingsModel.savingsGoals.single()
+        val archived = FinanceJsonCodec.setSavingsGoalArchived(original, trip.key, true)
+        val reloaded = FinanceJsonCodec.parse(FinanceJsonCodec.encode(archived))
+        val withAnotherGoal = FinanceJsonCodec.addSavingsGoal(reloaded, SavingsGoal(name = "Laptop", targetAmount = 100.0))
+        val distributed = FinanceJsonCodec.autoDistributeSavings(withAnotherGoal)
+        val settings = distributed.budgetSettingsModel
+        val archivedTrip = settings.savingsGoals.first()
+
+        assertTrue(archivedTrip.isArchived)
+        assertEquals(20.0, archivedTrip.allocatedAmount, 0.0)
+        assertEquals(trip.extraJson["monthly_allocation"], archivedTrip.extraJson["monthly_allocation"])
+        assertEquals(80.0, settings.savingsGoals.last().allocatedAmount, 0.0)
+        assertEquals(1, SavingsGoals.summary(settings).activeGoals)
+        assertEquals(80.0, SavingsGoals.summary(settings).overallProgress, 0.0)
+
+        val restored = FinanceJsonCodec.setSavingsGoalArchived(distributed, archivedTrip.key, false)
+        assertFalse(restored.budgetSettingsModel.savingsGoals.first().isArchived)
+        assertEquals(trip.extraJson, restored.budgetSettingsModel.savingsGoals.first().extraJson)
     }
 
     @Test
