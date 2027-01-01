@@ -54,7 +54,9 @@ class FinanceRepository(context: Context) {
     private var reloadRequest: Deferred<Unit>? = null
     private var refreshError: String? = null
 
-    val transactions: Flow<List<FinanceTransaction>> = document.map { it.second.transactions }
+    val transactions: Flow<List<FinanceTransaction>> = document.map { (uri, loaded) ->
+        loaded.transactions.map { it.copy(directoryUri = uri) }
+    }
     val categories: Flow<CategoryState> = document.map { it.second.categories }
     val travelMode: Flow<TravelMode> = document.map { it.second.travelMode }
     val recordingCatalog: Flow<RecordingCatalog> = document.map { (uri, loaded) ->
@@ -166,8 +168,8 @@ class FinanceRepository(context: Context) {
         it.addTransaction(type, date, amount, "", description, behaviorDate, transactionId, owner = owner, isRetry = isRetry)
     }
 
-    suspend fun deleteTransaction(exportId: String, sourceOwner: CategoryOwner?) =
-        mutate { it.deleteTransaction(exportId, sourceOwner) }
+    suspend fun deleteTransaction(exportId: String, sourceOwner: CategoryOwner?, directoryUri: String) =
+        mutate(directoryUri, TRANSACTION_DIRECTORY_MISMATCH) { it.deleteTransaction(exportId, sourceOwner) }
 
     suspend fun updateTransaction(
         exportId: String,
@@ -178,7 +180,8 @@ class FinanceRepository(context: Context) {
         sourceOwner: CategoryOwner?,
         description: String,
         behaviorDate: String?,
-    ) = mutate {
+        directoryUri: String,
+    ) = mutate(directoryUri, TRANSACTION_DIRECTORY_MISMATCH) {
         it.updateTransaction(exportId, type, date, amount, "", description, behaviorDate, owner, sourceOwner)
     }
 
@@ -279,13 +282,12 @@ class FinanceRepository(context: Context) {
 
     private suspend fun mutate(
         requiredDirectoryUri: String? = null,
+        directoryMismatchMessage: String = "This draft belongs to another synced directory. Discard it before recording here.",
         block: suspend (FinanceDirectoryStore) -> Unit,
     ) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val uri = requireConfiguredTreeUri()
-            require(requiredDirectoryUri == null || uri.toString() == requiredDirectoryUri) {
-                "This draft belongs to another synced directory. Discard it before recording here."
-            }
+            require(requiredDirectoryUri == null || uri.toString() == requiredDirectoryUri) { directoryMismatchMessage }
             val activeStore = store?.takeIf { storeUri == uri } ?: FinanceDirectoryStore(SafFinanceDirectory(contentResolver, uri))
             runCatching {
                 if (store !== activeStore) publishLoaded(uri, activeStore, loadStore(activeStore))
@@ -331,6 +333,8 @@ class FinanceRepository(context: Context) {
         LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
 
     private companion object {
+        const val TRANSACTION_DIRECTORY_MISMATCH =
+            "This transaction belongs to another synced directory. Reopen it before making changes."
         val sharedMutex = Mutex()
     }
 }

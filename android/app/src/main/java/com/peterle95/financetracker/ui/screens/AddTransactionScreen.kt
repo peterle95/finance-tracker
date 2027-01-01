@@ -162,7 +162,7 @@ private fun TransactionEditor(viewModel: FinanceViewModel, transaction: FinanceT
     val syncStatus by viewModel.syncStatus.collectAsState()
     val catalog by viewModel.recordingCatalog.collectAsState()
     val rows by viewModel.transactions.collectAsState()
-    val directory = rememberSaveable { mutableStateOf(catalog.directoryUri) }.value
+    val directory = transaction.directoryUri
     val canWrite = directory != null && catalog.directoryUri == directory && syncStatus.uri == directory &&
         rows.any { it == transaction } && !transaction.exportId.isNullOrBlank()
     fun stillCurrent() = canWrite && viewModel.recordingCatalog.value.directoryUri == directory &&

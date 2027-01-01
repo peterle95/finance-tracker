@@ -146,7 +146,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             runCatching {
                 val exportId = transaction.exportId
                 require(!exportId.isNullOrBlank()) { "This transaction has no JSON id and cannot be deleted from Android." }
-                repository.deleteTransaction(exportId, transaction.owner)
+                repository.deleteTransaction(exportId, transaction.owner, transaction.requireDirectoryUri())
             }.onSuccess {
                 onComplete(true)
                 messages.emit("Transaction deleted.")
@@ -186,6 +186,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     sourceOwner = transaction.owner,
                     description = description.trim(),
                     behaviorDate = parsedBehaviorDate,
+                    directoryUri = transaction.requireDirectoryUri(),
                 )
             }.onSuccess {
                 onComplete(true)
@@ -196,6 +197,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
+    private fun FinanceTransaction.requireDirectoryUri(): String =
+        requireNotNull(directoryUri) { "Reopen the transaction from the synced directory before making changes." }
 
     private suspend fun reportTransactionFailure(error: Throwable, fallback: String) {
         if (error is CancellationException) throw error

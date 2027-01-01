@@ -80,6 +80,7 @@ data class FinanceTransaction(
     val description: String,
     val behaviorDate: String?,
     val owner: CategoryOwner? = null,
+    val directoryUri: String? = null,
 ) {
     val scope: CategoryScope get() = owner?.scope ?: CategoryScope.Home
 }

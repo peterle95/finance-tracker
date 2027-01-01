@@ -191,6 +191,40 @@ class SafFinanceDirectoryTest {
         assertEquals(listOf("one", "fresh"), repository.transactions.first().map { it.exportId })
     }
 
+    @Test
+    fun openedTransactionCannotEditOrDeleteIdenticalRowInReplacementDirectory() = runBlocking {
+        val repository = repositoryWithFiles()
+        repository.reloadConnectedFile()
+        val original = repository.transactions.first().single()
+        val owner = requireNotNull(original.owner)
+        val id = requireNotNull(original.exportId)
+        val originalUri = requireNotNull(original.directoryUri)
+        assertEquals(treeUri.toString(), originalUri)
+
+        val otherProvider = registerProvider("finance.other", temporaryFolder.newFolder())
+        seedFinanceFiles(otherProvider)
+        val otherUri = DocumentsContract.buildTreeDocumentUri("finance.other", "root").toString()
+        SettingsDataStore(RuntimeEnvironment.getApplication()).setSyncedTreeUri(otherUri)
+        assertEquals(original, repository.transactions.first().single())
+        val queries = otherProvider.queries
+
+        val editFailure = runCatching {
+            repository.updateTransaction(id, owner.type, original.date, 7.0, owner, owner, "Edit", null, originalUri)
+        }.exceptionOrNull()
+        val deleteFailure = runCatching { repository.deleteTransaction(id, owner, originalUri) }.exceptionOrNull()
+        assertTrue(editFailure?.message.orEmpty().contains("belongs to another synced directory"))
+        assertTrue(deleteFailure?.message.orEmpty().contains("belongs to another synced directory"))
+        assertEquals(queries, otherProvider.queries)
+
+        repository.reloadConnectedFile()
+        val current = repository.transactions.first().single()
+        assertEquals(original.copy(directoryUri = otherUri), current)
+        repository.updateTransaction(id, owner.type, current.date, 7.0, owner, owner, "Edit", null, otherUri)
+        assertEquals(7.0, repository.transactions.first().single().amount, 0.0)
+        repository.deleteTransaction(id, owner, otherUri)
+        assertTrue(repository.transactions.first().isEmpty())
+    }
+
     private suspend fun repositoryWithFiles(): FinanceRepository {
         seedFinanceFiles(provider)
         val context = RuntimeEnvironment.getApplication()

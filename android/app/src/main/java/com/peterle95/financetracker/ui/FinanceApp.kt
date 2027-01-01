@@ -131,6 +131,7 @@ private fun NavHostController.openTransaction(transaction: FinanceTransaction) {
             "ownerKey" to transaction.owner?.fileKey,
             "ownerType" to transaction.owner?.type?.name,
             "ownerScope" to transaction.owner?.scope?.name,
+            "directoryUri" to transaction.directoryUri,
         ),
     )
 }
@@ -151,6 +152,7 @@ private fun Bundle.toTransaction() = FinanceTransaction(
             scope = CategoryScope.valueOf(getString("ownerScope").orEmpty()),
         )
     },
+    directoryUri = getString("directoryUri"),
 )
 
 @Composable
