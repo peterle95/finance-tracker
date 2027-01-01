@@ -1,162 +1,177 @@
 package com.peterle95.financetracker.ui
 
 import android.net.Uri
+import android.os.Bundle
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.TrendingUp
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.os.bundleOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.peterle95.financetracker.domain.CategoryOwner
+import com.peterle95.financetracker.domain.CategoryScope
+import com.peterle95.financetracker.domain.FinanceTransaction
+import com.peterle95.financetracker.domain.TransactionType
+import com.peterle95.financetracker.ui.components.BrandMark
+import com.peterle95.financetracker.ui.components.Caption
+import com.peterle95.financetracker.ui.components.Glyph
+import com.peterle95.financetracker.ui.components.GlyphButton
+import com.peterle95.financetracker.ui.components.PageHeading
+import com.peterle95.financetracker.ui.components.pagePad
+import com.peterle95.financetracker.ui.components.pagePadding
 import com.peterle95.financetracker.ui.screens.AddTransactionScreen
 import com.peterle95.financetracker.ui.screens.BudgetScreen
 import com.peterle95.financetracker.ui.screens.DashboardScreen
-import com.peterle95.financetracker.ui.screens.NetWorthScreen
+import com.peterle95.financetracker.ui.screens.EditTransactionScreen
 import com.peterle95.financetracker.ui.screens.LoanEditorScreen
+import com.peterle95.financetracker.ui.screens.NetWorthScreen
 import com.peterle95.financetracker.ui.screens.ProjectionScreen
 import com.peterle95.financetracker.ui.screens.SavingsGoalsScreen
 import com.peterle95.financetracker.ui.screens.SettingsScreen
 import com.peterle95.financetracker.ui.screens.TransactionsScreen
 import kotlinx.coroutines.flow.collectLatest
 
-private data class Destination(
-    val route: String,
-    val label: String,
-    val icon: @Composable () -> Unit,
+private data class Destination(val route: String, val label: String, val icon: String)
+
+private const val editTransactionRoute = "edit_transaction"
+private const val loanEditorRoute = "loan_editor?loanKey={loanKey}"
+
+private val tabs = listOf(
+    Destination("dashboard", "Dashboard", "LayoutDashboard"),
+    Destination("add", "Add", "Plus"),
+    Destination("transactions", "Transactions", "ReceiptText"),
+    Destination("budget", "Budget", "WalletCards"),
+    Destination("net_worth", "Net worth", "ChartLine"),
 )
 
-private val destinations = listOf(
-    Destination("dashboard", "Dashboard", { Icon(Icons.Outlined.Dashboard, contentDescription = null) }),
-    Destination("add", "Add", { Icon(Icons.Outlined.Add, contentDescription = null) }),
-    Destination("transactions", "Transactions", { Icon(Icons.AutoMirrored.Outlined.List, contentDescription = null) }),
-    Destination("budget", "Budget", { Icon(Icons.Outlined.PieChart, contentDescription = null) }),
-    Destination("net_worth", "Net Worth", { Icon(Icons.Outlined.AccountBalance, contentDescription = null) }),
+private val tools = listOf(
+    Destination("projection", "Projection", "TrendingUp"),
+    Destination("savings_goals", "Savings goals", "Target"),
+    Destination("settings", "Settings", "Settings"),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun NavHostController.navigateToTab(route: String) {
+    val current = currentDestination?.route
+    if (current != null && tabs.none { it.route == current }) popBackStack()
+    if (currentDestination?.route == route) return
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+private fun NavHostController.openTransaction(transaction: FinanceTransaction) {
+    if (currentDestination?.route == editTransactionRoute) return
+    navigate(editTransactionRoute)
+    currentBackStackEntry?.savedStateHandle?.set(
+        "original",
+        bundleOf(
+            "uiKey" to transaction.uiKey,
+            "exportId" to transaction.exportId,
+            "type" to transaction.type.name,
+            "date" to transaction.date,
+            "amount" to transaction.amount,
+            "category" to transaction.category,
+            "description" to transaction.description,
+            "behaviorDate" to transaction.behaviorDate,
+            "ownerKey" to transaction.owner?.fileKey,
+            "ownerType" to transaction.owner?.type?.name,
+            "ownerScope" to transaction.owner?.scope?.name,
+        ),
+    )
+}
+
+private fun Bundle.toTransaction() = FinanceTransaction(
+    uiKey = getString("uiKey").orEmpty(),
+    exportId = getString("exportId"),
+    type = TransactionType.valueOf(getString("type").orEmpty()),
+    date = getString("date").orEmpty(),
+    amount = getDouble("amount"),
+    category = getString("category").orEmpty(),
+    description = getString("description").orEmpty(),
+    behaviorDate = getString("behaviorDate"),
+    owner = getString("ownerKey")?.let {
+        CategoryOwner(
+            type = TransactionType.valueOf(getString("ownerType").orEmpty()),
+            fileKey = it,
+            scope = CategoryScope.valueOf(getString("ownerScope").orEmpty()),
+        )
+    },
+)
+
 @Composable
-fun FinanceApp(viewModel: FinanceViewModel) {
+fun FinanceApp(
+    viewModel: FinanceViewModel,
+    darkTheme: Boolean,
+    onThemeChange: (Boolean) -> Unit,
+) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val syncStatus by viewModel.syncStatus.collectAsState()
-    val currentBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = currentBackStackEntry?.destination?.route
-    var settingsReturnRoute by rememberSaveable { mutableStateOf(destinations.first().route) }
-    var projectionReturnRoute by rememberSaveable { mutableStateOf(destinations.first().route) }
-    var savingsGoalsReturnRoute by rememberSaveable { mutableStateOf(destinations.first().route) }
-
-    fun navigateToTopLevel(route: String) {
-        if (currentRoute == "settings" && route == settingsReturnRoute && navController.popBackStack()) {
-            return
-        }
-        if (currentRoute == "projection") {
-            if (route == projectionReturnRoute && navController.popBackStack()) {
-                return
-            }
-            navController.popBackStack()
-        }
-        if (currentRoute == "savings_goals") {
-            if (route == savingsGoalsReturnRoute && navController.popBackStack()) {
-                return
-            }
-            navController.popBackStack()
-        }
-        navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
-            launchSingleTop = true
-            restoreState = true
-        }
+    val entry by navController.currentBackStackEntryAsState()
+    val route = entry?.destination?.route ?: "dashboard"
+    val showBack = tabs.none { it.route == route }
+    val activeTab = when (route) {
+        editTransactionRoute -> "transactions"
+        loanEditorRoute -> "budget"
+        else -> if (showBack) navController.previousBackStackEntry?.destination?.route else route
     }
-
-    fun openSettings() {
-        settingsReturnRoute = currentRoute
-            ?.takeIf { route -> destinations.any { it.route == route } }
-            ?: settingsReturnRoute
-        navController.navigate("settings") {
-            launchSingleTop = true
-        }
-    }
-
-    fun closeSettings() {
-        if (!navController.popBackStack()) {
-            navigateToTopLevel(settingsReturnRoute)
-        }
-    }
-
-    fun openProjection() {
-        projectionReturnRoute = currentRoute
-            ?.takeIf { route -> destinations.any { it.route == route } }
-            ?: projectionReturnRoute
-        navController.navigate("projection") {
-            launchSingleTop = true
-        }
-    }
-
-    fun closeProjection() {
-        if (!navController.popBackStack()) {
-            navigateToTopLevel(projectionReturnRoute)
-        }
-    }
-
-    fun openSavingsGoals() {
-        savingsGoalsReturnRoute = currentRoute
-            ?.takeIf { route -> destinations.any { it.route == route } }
-            ?: savingsGoalsReturnRoute
-        navController.navigate("savings_goals") {
-            launchSingleTop = true
-        }
-    }
-
-    fun closeSavingsGoals() {
-        if (!navController.popBackStack()) {
-            navigateToTopLevel(savingsGoalsReturnRoute)
-        }
-    }
-
-    fun closeLoanEditor() {
-        if (!navController.popBackStack()) {
-            navigateToTopLevel("budget")
-        }
-    }
+    val currentTheme by rememberUpdatedState(darkTheme)
+    val changeTheme by rememberUpdatedState(onThemeChange)
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collectLatest { snackbarHostState.showSnackbar(it) }
@@ -173,107 +188,263 @@ fun FinanceApp(viewModel: FinanceViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Finance Tracker") },
-                navigationIcon = {
-                    when (currentRoute) {
-                        "settings" -> {
-                            IconButton(onClick = { closeSettings() }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Go back")
-                            }
-                        }
-                        "projection" -> {
-                            IconButton(onClick = { closeProjection() }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Go back")
-                            }
-                        }
-                        "savings_goals" -> {
-                            IconButton(onClick = { closeSavingsGoals() }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Go back")
-                            }
-                        }
-                        "loan_editor/{loanKey}" -> {
-                            IconButton(onClick = { closeLoanEditor() }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Go back")
-                            }
-                        }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (darkTheme) Color(0xFF141414) else Color(0xFFF9F9F9))
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxSize()) {
+            val compact = maxWidth < 380.dp
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    FinanceHeader(
+                        compact = compact,
+                        showBack = showBack,
+                        darkTheme = darkTheme,
+                        onBack = { navController.popBackStack() },
+                        onThemeToggle = { onThemeChange(!darkTheme) },
+                        onTool = { navController.navigate(it) { launchSingleTop = true } },
+                    )
+                },
+                bottomBar = {
+                    if (!imeVisible) {
+                        FinanceTabs(
+                            activeTab = activeTab,
+                            compact = compact,
+                            darkTheme = darkTheme,
+                            onTab = navController::navigateToTab,
+                        )
                     }
                 },
-                actions = {
-                    if (currentRoute != "settings" && currentRoute != "projection" && currentRoute != "savings_goals" && currentRoute != "loan_editor/{loanKey}") {
-                        IconButton(onClick = { openProjection() }) {
-                            Icon(Icons.Outlined.TrendingUp, contentDescription = "Projections")
-                        }
-                        IconButton(onClick = { openSavingsGoals() }) {
-                            Icon(Icons.Outlined.Savings, contentDescription = "Savings Goals")
-                        }
-                        IconButton(onClick = { openSettings() }) {
-                            Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(horizontal = pagePad())) },
+            ) { padding ->
+                Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    if (route != "settings") {
+                        val banner = Modifier.padding(horizontal = pagePad(), vertical = 8.dp)
+                        if (syncStatus.isLoading) {
+                            Caption(
+                                if (syncStatus.lastLoadedAt == null) "Loading finance data…" else "Refreshing finance data…",
+                                modifier = banner,
+                            )
+                        } else {
+                            syncStatus.lastError?.let { error ->
+                                val status = if (syncStatus.lastLoadedAt == null) "Finance data unavailable" else "Showing last loaded data"
+                                Text(
+                                    "$status: $error",
+                                    modifier = banner,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                     }
+                    NavHost(navController, startDestination = "dashboard", modifier = Modifier.weight(1f)) {
+                        composable("dashboard") {
+                            DashboardScreen(
+                                viewModel = viewModel,
+                                onBudget = { navController.navigateToTab("budget") },
+                                onTransactions = { navController.navigateToTab("transactions") },
+                                onEdit = navController::openTransaction,
+                            )
+                        }
+                        composable("add") { addEntry ->
+                            AddTransactionScreen(viewModel) {
+                                if (navController.currentBackStackEntry == addEntry) {
+                                    navController.navigateToTab("transactions")
+                                }
+                            }
+                        }
+                        composable("transactions") {
+                            TransactionsScreen(viewModel, onEdit = navController::openTransaction)
+                        }
+                        composable("budget") {
+                            BudgetScreen(viewModel) { loanKey ->
+                                val destination = if (loanKey.isEmpty()) "loan_editor" else {
+                                    "loan_editor?loanKey=${Uri.encode(loanKey)}"
+                                }
+                                navController.navigate(destination) { launchSingleTop = true }
+                            }
+                        }
+                        composable("net_worth") {
+                            NetWorthScreen(viewModel, onBudget = { navController.navigateToTab("budget") })
+                        }
+                        composable("settings") {
+                            SettingsScreen(viewModel, darkTheme = currentTheme, onThemeChange = changeTheme)
+                        }
+                        composable("projection") { ProjectionScreen(viewModel) }
+                        composable("savings_goals") { SavingsGoalsScreen(viewModel) }
+                        composable(editTransactionRoute) { editEntry ->
+                            val original = remember(editEntry) {
+                                editEntry.savedStateHandle.get<Bundle>("original")?.toTransaction()
+                            }
+                            TransactionEditor(viewModel, original) {
+                                if (navController.currentBackStackEntry == editEntry) {
+                                    navController.navigateToTab("transactions")
+                                }
+                            }
+                        }
+                        composable(
+                            route = loanEditorRoute,
+                            arguments = listOf(navArgument("loanKey") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            }),
+                        ) { loanEntry ->
+                            LoanEditorScreen(
+                                viewModel = viewModel,
+                                loanKey = loanEntry.arguments?.getString("loanKey").orEmpty(),
+                                onDone = {
+                                    if (navController.currentBackStackEntry == loanEntry) {
+                                        navController.navigateToTab("budget")
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionEditor(
+    viewModel: FinanceViewModel,
+    original: FinanceTransaction?,
+    onDone: () -> Unit,
+) {
+    val transactions by viewModel.transactions.collectAsState()
+    val syncStatus by viewModel.syncStatus.collectAsState()
+    if (original != null && original in transactions) {
+        EditTransactionScreen(viewModel, original, onDone)
+    } else {
+        Column(Modifier.padding(pagePadding()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            PageHeading("Edit transaction")
+            Caption(
+                when {
+                    original == null -> "Open the transaction again from the list."
+                    syncStatus.lastLoadedAt != null -> "This transaction changed or was removed. Reopen it before editing."
+                    syncStatus.isLoading -> "Loading transaction…"
+                    else -> "Reload the synced directory, then open the transaction again."
                 },
             )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            NavigationBar {
-                destinations.forEach { destination ->
-                    val selected = currentRoute == destination.route ||
-                        (currentRoute == "settings" && settingsReturnRoute == destination.route) ||
-                        (currentRoute == "projection" && projectionReturnRoute == destination.route) ||
-                        (currentRoute == "savings_goals" && savingsGoalsReturnRoute == destination.route)
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { navigateToTopLevel(destination.route) },
-                        icon = destination.icon,
-                        label = { Text(destination.label) },
-                    )
-                }
-            }
-        },
-    ) { padding ->
-        Column(Modifier.padding(padding)) {
-            if (syncStatus.isLoading) {
-                Text(
-                    if (syncStatus.lastLoadedAt == null) "Loading finance data…" else "Refreshing finance data…",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            } else if (syncStatus.lastError != null) {
-                Text(
-                    "${if (syncStatus.lastLoadedAt == null) "Finance data unavailable" else "Showing last loaded data"}: ${syncStatus.lastError}",
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-            NavHost(
-                navController = navController,
-                startDestination = "dashboard",
-                modifier = Modifier.weight(1f),
+        }
+    }
+}
+
+@Composable
+private fun FinanceHeader(
+    compact: Boolean,
+    showBack: Boolean,
+    darkTheme: Boolean,
+    onBack: () -> Unit,
+    onThemeToggle: () -> Unit,
+    onTool: (String) -> Unit,
+) {
+    val startPadding = when {
+        compact && showBack -> 0.dp
+        compact -> 10.dp
+        showBack -> 6.dp
+        else -> 16.dp
+    }
+    val brandStart = when {
+        !showBack -> 0.dp
+        compact -> 1.dp
+        else -> 10.dp
+    }
+    Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 61.dp)
+                .padding(start = startPadding, end = if (compact) 3.dp else 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showBack) GlyphButton("ChevronLeft", "Go back", onBack)
+            Row(
+                modifier = Modifier.weight(1f).padding(start = brandStart),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                composable("dashboard") {
-                    DashboardScreen(viewModel = viewModel)
+                BrandMark(Modifier.size(if (compact) 23.dp else 28.dp))
+                Text(
+                    "Finance Tracker",
+                    fontSize = if (compact) 15.sp else 17.sp,
+                    fontWeight = FontWeight(660),
+                    letterSpacing = (-0.65f).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (showBack) {
+                GlyphButton(if (darkTheme) "Moon" else "Sun", "Toggle theme", onThemeToggle)
+            } else {
+                tools.forEach { tool -> GlyphButton(tool.icon, tool.label, { onTool(tool.route) }) }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun FinanceTabs(activeTab: String?, compact: Boolean, darkTheme: Boolean, onTab: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
+        HorizontalDivider(color = colors.outlineVariant)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 10.dp)
+                .selectableGroup(),
+        ) {
+            tabs.forEach { tab ->
+                val selected = activeTab == tab.route
+                val add = tab.route == "add"
+                val shape = RoundedCornerShape(11.dp)
+                val tile = when {
+                    add && selected -> Modifier.background(
+                        Brush.verticalGradient(listOf(Color(0xFFFF9B0B), Color(0xFFFF7100))),
+                        shape,
+                    )
+                    add -> Modifier.background(colors.onSurface, shape)
+                    selected -> Modifier.background(if (darkTheme) Color(0xFF303031) else Color(0xFFEFEFEF), shape)
+                    else -> Modifier
                 }
-                composable("add") { AddTransactionScreen(viewModel) }
-                composable("transactions") { TransactionsScreen(viewModel) }
-                composable("budget") {
-                    BudgetScreen(viewModel) { loanKey ->
-                        navController.navigate("loan_editor/${Uri.encode(loanKey)}")
+                val textColor = if (selected) colors.onSurface else colors.onSurfaceVariant
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(shape)
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onTab(tab.route) }),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(width = if (add) 38.dp else 51.dp, height = 32.dp).then(tile),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Glyph(
+                            tab.icon,
+                            size = 21.dp,
+                            tint = if (add) (if (selected) Color.White else colors.surface) else textColor,
+                        )
                     }
-                }
-                composable("net_worth") { NetWorthScreen(viewModel) }
-                composable("settings") { SettingsScreen(viewModel) }
-                composable("projection") { ProjectionScreen(viewModel) }
-                composable("savings_goals") { SavingsGoalsScreen(viewModel) }
-                composable(
-                    route = "loan_editor/{loanKey}",
-                    arguments = listOf(navArgument("loanKey") { type = NavType.StringType }),
-                ) { backStackEntry ->
-                    LoanEditorScreen(
-                        viewModel = viewModel,
-                        loanKey = backStackEntry.arguments?.getString("loanKey").orEmpty(),
-                        onDone = { closeLoanEditor() },
+                    Text(
+                        tab.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = textColor,
+                        fontSize = if (compact) 10.2f.sp else 11.3f.sp,
+                        letterSpacing = (-0.25f).sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight(if (selected) 680 else 510),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
