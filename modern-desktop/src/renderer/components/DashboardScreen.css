@@ -72,8 +72,9 @@
   color: var(--soft);
 }
 
+/* the right column holds the 360px BudgetDonut plus this card's padding */
 .ledger-dashboard .ledger-dash-charts {
-  grid-template-columns: minmax(0, 1.83fr) minmax(365px, 1fr);
+  grid-template-columns: minmax(0, 1.83fr) minmax(408px, 1fr);
 }
 
 .ledger-dashboard .ledger-dash-chart-card {
@@ -251,48 +252,13 @@
 
 .ledger-dashboard .ledger-dash-breakdown {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(min(9.5em, 50%), 40%);
   flex: 1;
-  align-items: center;
-  gap: .45em clamp(1em, 1.65cqi, 1.65em);
+  justify-items: center;
+  align-content: start;
+  gap: .45em;
   padding-block-start: .85em;
 }
 
-.ledger-dashboard .ledger-dash-donut {
-  position: relative;
-  inline-size: min(100%, 265px);
-  margin-inline: auto;
-}
-
-.ledger-dashboard .ledger-dash-donut svg {
-  display: block;
-  inline-size: 100%;
-}
-
-.ledger-dashboard .ledger-dash-donut circle {
-  fill: none;
-}
-
-.ledger-dashboard .ledger-dash-donut-base {
-  stroke: var(--chip);
-}
-
-.ledger-dashboard .ledger-dash-ring-tip {
-  inset-inline-end: 1%;
-  inset-block-start: 60%;
-}
-
-.ledger-dashboard [data-shade="0"] { --dash-swatch: var(--orange); }
-.ledger-dashboard [data-shade="1"] { --dash-swatch: var(--bar-end); }
-.ledger-dashboard [data-shade="2"] { --dash-swatch: var(--bar); }
-.ledger-dashboard [data-shade="3"] { --dash-swatch: var(--line); }
-.ledger-dashboard [data-shade="4"] { --dash-swatch: var(--active); }
-
-.ledger-dashboard .ledger-dash-donut circle[data-shade]:not([data-shade="0"]) {
-  stroke: var(--dash-swatch);
-}
-
-.ledger-dashboard .ledger-dash-legend,
 .ledger-dashboard .ledger-dash-list {
   margin: 0;
   padding: 0;
@@ -300,65 +266,11 @@
   min-inline-size: 0;
 }
 
-.ledger-dashboard .ledger-dash-legend {
-  display: grid;
-  gap: .23em;
-}
-
-.ledger-dashboard .ledger-dash-legend button {
-  display: grid;
-  gap: .07em;
-  inline-size: 100%;
-  padding: .2em .28em;
-  border: 0;
-  border-radius: .5em;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  line-height: 1.32;
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-
-.ledger-dashboard .ledger-dash-legend button:hover,
-.ledger-dashboard .ledger-dash-legend button:focus-visible {
-  background: var(--chip);
-}
-
-.ledger-dashboard .ledger-dash-legend button:focus-visible {
-  outline: 2px solid var(--ledger-focus);
-  outline-offset: 2px;
-}
-
-.ledger-dashboard .ledger-dash-legend button > span {
-  display: flex;
-  align-items: center;
-  gap: .48em;
-  color: var(--ledger-text);
-}
-
-.ledger-dashboard .ledger-dash-legend button > span::before {
-  content: "";
-  flex: 0 0 .29em;
-  block-size: .88em;
-  border-radius: .15em;
-  background: var(--dash-swatch);
-}
-
-.ledger-dashboard .ledger-dash-legend strong {
-  font-weight: 550;
-  font-variant-numeric: tabular-nums;
-}
-
-.ledger-dashboard .ledger-dash-rest,
 .ledger-dashboard .ledger-dash-ring-note {
   margin: 0;
   color: var(--soft);
   font-size: .85em;
-}
-
-.ledger-dashboard .ledger-dash-ring-note {
-  grid-column: 1 / -1;
+  text-align: center;
 }
 
 .ledger-dashboard .ledger-dash-empty {
@@ -486,17 +398,13 @@
 
 @container ledger-main (width < 1100px) {
   .ledger-dashboard .ledger-dash-charts {
-    grid-template-columns: minmax(0, 1.6fr) minmax(345px, 1fr);
-  }
-
-  .ledger-dashboard .ledger-dash-breakdown {
-    column-gap: .65em;
+    grid-template-columns: minmax(0, 1.6fr) minmax(408px, 1fr);
   }
 }
 
 @container ledger-main (width < 927px) {
   .ledger-dashboard .ledger-dash-charts {
-    grid-template-columns: minmax(0, 1fr) minmax(310px, .75fr);
+    grid-template-columns: minmax(0, 1fr) minmax(408px, .75fr);
   }
 
   .ledger-dashboard .ledger-dash-metric,
@@ -527,12 +435,6 @@
     min-block-size: 283px;
   }
 
-  .ledger-dashboard .ledger-dash-breakdown {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    max-inline-size: 470px;
-    inline-size: 100%;
-    margin-inline: auto;
-  }
 }
 
 @container ledger-main (width < 540px) {
@@ -598,8 +500,7 @@
     min-inline-size: 44px;
   }
 
-  .ledger-dashboard .ledger-dash-periods button,
-  .ledger-dashboard .ledger-dash-legend button {
+  .ledger-dashboard .ledger-dash-periods button {
     min-block-size: 44px;
   }
 }
@@ -615,11 +516,4 @@
     background: Highlight;
   }
 
-  .ledger-dashboard .ledger-dash-donut circle {
-    stroke: GrayText;
-  }
-
-  .ledger-dashboard .ledger-dash-donut circle[data-shade="0"] {
-    stroke: Highlight;
-  }
 }

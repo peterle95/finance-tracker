@@ -3,7 +3,7 @@ import {
   Plane, ReceiptText, ShoppingBag, ShoppingCart, TrainFront, TrendingDown, TrendingUp, Utensils, WalletCards,
   type LucideIcon
 } from "lucide-react";
-import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Bar,
   CartesianGrid,
@@ -33,6 +33,7 @@ import { DEFAULT_RANGE_SETTINGS, type DefaultRangeSettings } from "../../shared/
 import { reportingDocument, SCOPE_LABELS, travelMode } from "../../shared/travel-mode";
 import type { HistoricalBreakdownMode, TransactionDateBasis } from "../../shared/finance";
 import type { FinanceDocument, ReportingScope, TransactionType } from "../../shared/types";
+import { BudgetDonut } from "./BudgetDonut";
 import { tooltipStyle, tooltipTextStyle } from "./chartStyles";
 import { Button, Card, PageHeader, ScopeSelect } from "./ui";
 import "./ReportsScreen.css";
@@ -87,15 +88,18 @@ function BreakdownReport({
   type: TransactionType;
   transactionCount: number;
 }) {
-  const gradient = useId();
   const [picked, setPicked] = useState<string>();
   const [preview, setPreview] = useState<string>();
   const active = data.find((entry) => entry.name === (preview ?? picked)) ?? data[0];
   const total = data.reduce((sum, entry) => sum + entry.value, 0);
-  const ringTotal = data.reduce((sum, entry) => sum + Math.max(0, entry.value), 0);
   const label = type === "Expense" ? "Total expenses" : "Total income";
   const share = (value: number) => total ? value / total : 0;
-  let offset = 0;
+  /* the ring draws positive slices only; indices below map back into `data` by name */
+  const donutEntries = data.filter((entry) => entry.value > 0);
+  const donutIndexOf = (name?: string) => {
+    const index = name ? donutEntries.findIndex((entry) => entry.name === name) : -1;
+    return index >= 0 ? index : null;
+  };
 
   if (!active) {
     return <Card>
@@ -114,23 +118,14 @@ function BreakdownReport({
       <Card>
         <ReportHeading title={`${type} by category`} detail="Share of the selected total"
           end={<span className="ledger-report-chip">{data.length} {data.length === 1 ? "category" : "categories"}</span>} />
-        <div className="ledger-report-donut">
-          <svg viewBox="0 0 200 200" aria-hidden="true">
-            <defs><linearGradient id={gradient} x2=".15" y2="1"><stop stopColor="#ff9b0b" /><stop offset="1" stopColor="#ff7100" /></linearGradient></defs>
-            <circle cx="100" cy="100" r="82" stroke="var(--chip)" strokeWidth="26" fill="none" />
-            {data.map(({ name, value }, index) => {
-              const length = ringTotal ? Math.max(0, value) / ringTotal * 100 : 0;
-              const start = offset;
-              offset += length;
-              return length > 0 ? <circle key={name}
-                cx="100" cy="100" r="82" fill="none" strokeWidth="26" pathLength="100"
-                stroke={name === active.name ? `url(#${gradient})` : DONUT_COLORS[index % DONUT_COLORS.length]}
-                strokeDasharray={`${length} 100`} strokeDashoffset={-start} pointerEvents="visibleStroke"
-                onMouseEnter={() => setPreview(name)} onClick={() => setPicked(name)} /> : null;
-            })}
-          </svg>
-          <div className="ledger-report-donut-center"><span className="ledger-label">{label}</span><strong className="ledger-report-value">{formatCurrency(total)}</strong></div>
-        </div>
+        <BudgetDonut
+          categories={donutEntries.map(({ name, value }) => ({ name, amount: value }))}
+          title="" depth={23} hole={70} stroke total={total}
+          selectedIndex={donutIndexOf(picked)}
+          onSelect={(index) => setPicked(index === null ? undefined : donutEntries[index]?.name)}
+          hoveredIndex={donutIndexOf(preview)}
+          onHover={(index) => setPreview(index === null ? undefined : donutEntries[index]?.name)}
+        />
         <p className="ledger-report-detail">{active.name} · <strong>{formatCurrency(active.value)}</strong> · {PERCENT.format(share(active.value))} of total</p>
       </Card>
       <Card>

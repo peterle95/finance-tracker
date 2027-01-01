@@ -131,8 +131,9 @@
   overflow-wrap: anywhere;
 }
 
+/* the left column holds the 360px BudgetDonut plus this card's padding */
 .ledger-reports .ledger-report-pair {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr);
+  grid-template-columns: minmax(408px, 1fr) minmax(0, 1.22fr);
 }
 
 .ledger-reports .ledger-report-sub {
@@ -147,40 +148,6 @@
   padding: .29em .52em;
   font-size: .82em;
   font-variant-numeric: tabular-nums;
-}
-
-.ledger-reports .ledger-report-donut {
-  display: grid;
-  place-items: center;
-  max-inline-size: 275px;
-  margin: 1.14em auto .3em;
-}
-
-.ledger-reports .ledger-report-donut svg,
-.ledger-reports .ledger-report-donut-center {
-  grid-area: 1 / 1;
-}
-
-.ledger-reports .ledger-report-donut svg {
-  display: block;
-  inline-size: 100%;
-}
-
-.ledger-reports .ledger-report-donut circle[pointer-events] {
-  cursor: pointer;
-}
-
-.ledger-reports .ledger-report-donut-center {
-  display: grid;
-  justify-items: center;
-  gap: .2em;
-  max-inline-size: 68%;
-  text-align: center;
-  pointer-events: none;
-}
-
-.ledger-reports .ledger-report-donut-center .ledger-report-value {
-  font-size: clamp(1.3em, 2.1cqi, 1.98em);
 }
 
 .ledger-reports .ledger-report-detail {
@@ -572,11 +539,13 @@
   font-size: .82em;
 }
 
-@container ledger-main (width < 790px) {
+@container ledger-main (width < 927px) {
   .ledger-reports .ledger-report-pair {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
+@container ledger-main (width < 790px) {
   .ledger-reports .ledger-report-week {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -624,10 +593,6 @@
 
   .ledger-reports .ledger-report-metrics .ledger-report-metric-top .ledger-icon {
     display: none;
-  }
-
-  .ledger-reports .ledger-report-donut {
-    max-inline-size: 227px;
   }
 
   .ledger-reports .ledger-report-rank-header {

@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowUpRight, Briefcase, Plus, ShoppingBag, ShoppingCart, TrainFront, TrendingDown, TrendingUp, Utensils } from "lucide-react";
-import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useState, type CSSProperties, type KeyboardEvent } from "react";
 import { DEFAULT_BEHAVIOR_SETTINGS, type DefaultBehaviorSettings } from "../../shared/behavior-settings";
 import {
   categoryTotals,
@@ -17,6 +17,7 @@ import {
 import { DEFAULT_RANGE_SETTINGS, type DefaultRangeSettings } from "../../shared/range-settings";
 import { categoryLabels, inScope, reportingDocument, scopeOf, travelMode } from "../../shared/travel-mode";
 import type { FinanceDocument, ReportingScope, TransactionType } from "../../shared/types";
+import { BudgetDonut } from "./BudgetDonut";
 import { Button, Card, EmptyState, ScopeSelect } from "./ui";
 import "./DashboardScreen.css";
 
@@ -196,56 +197,20 @@ function SpendingBars({ document, month, period }: { document: FinanceDocument; 
 }
 
 function SpendingRing({ categories }: { categories: ReturnType<typeof categoryTotals> }) {
-  const [picked, setPicked] = useState<string>();
-  const [hovered, setHovered] = useState<string>();
-  const [focused, setFocused] = useState<string>();
-  const gradient = useId();
-  if (!categories.length) {
+  const positives = categories.filter(({ value }) => value > 0);
+  const ranked = positives.slice(0, 5);
+  const rest = positives.slice(5).reduce((sum, { value }) => sum + value, 0);
+  const slices = [
+    ...ranked.map(({ name, value }) => ({ name, amount: value })),
+    ...(rest > 0 ? [{ name: "Other", amount: rest }] : [])
+  ];
+  if (!slices.length) {
     return <div className="ledger-dash-empty"><h3 className="ledger-h3">No expenses yet</h3><p>Expense categories will appear here after your first entry.</p></div>;
   }
 
-  const ranked = categories.slice(0, 5);
-  const total = categories.reduce((sum, { value }) => sum + Math.max(0, value), 0);
-  const rest = categories.slice(5).reduce((sum, { value }) => sum + Math.max(0, value), 0);
-  const selected = ranked.some(({ name }) => name === picked) ? picked : ranked[0].name;
-  const current = ranked.find(({ name }) => name === (hovered ?? focused ?? selected)) ?? ranked[0];
-  const active = ranked.indexOf(current);
-  const shade = (index: number) => index === active ? 0 : index === 0 ? active : index;
-  let start = 0;
-
   return (
     <div className="ledger-dash-breakdown">
-      <div className="ledger-dash-donut" aria-hidden="true">
-        <svg viewBox="0 0 200 200">
-          <defs>
-            <linearGradient id={gradient} x2=".14" y2="1"><stop stopColor="#ff9b0b" /><stop offset="1" stopColor="#ff7100" /></linearGradient>
-          </defs>
-          <circle className="ledger-dash-donut-base" cx="100" cy="100" r="84" strokeWidth="31" />
-          {ranked.map(({ name, value }, i) => {
-            const length = total ? Math.max(0, value) / total * 100 : 0;
-            const offset = -start;
-            start += length;
-            return length > 0 && (
-              <circle cx="100" cy="100" r="84" strokeWidth="31" pathLength="100" key={name}
-                data-shade={shade(i)} stroke={i === active ? `url(#${gradient})` : undefined}
-                strokeDasharray={`${length} 100`} strokeDashoffset={offset} />
-            );
-          })}
-        </svg>
-        <div className="ledger-dash-tip ledger-dash-ring-tip">{formatCurrency(current.value)}<span>{current.name}</span></div>
-      </div>
-      <ul className="ledger-dash-legend" role="list" aria-label="Top expense categories" onPointerLeave={() => setHovered(undefined)}>
-        {ranked.map(({ name, value }, i) => (
-          <li key={name}>
-            <button type="button" aria-pressed={selected === name} data-shade={shade(i)}
-              onPointerEnter={(event) => { if (event.pointerType !== "touch") setHovered(name); }}
-              onFocus={() => setFocused(name)} onBlur={() => setFocused(undefined)} onClick={() => setPicked(name)}>
-              <span>{name}</span><strong>{formatCurrency(value)}</strong>
-            </button>
-          </li>
-        ))}
-        {rest > 0 && <li className="ledger-dash-rest">Other categories: {formatCurrency(rest)}</li>}
-      </ul>
+      <BudgetDonut categories={slices} title="" depth={23} hole={70} stroke />
       {categories.some(({ value }) => value < 0) && <p className="ledger-dash-ring-note">The ring shows positive category totals only.</p>}
     </div>
   );

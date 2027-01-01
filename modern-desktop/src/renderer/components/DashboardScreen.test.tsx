@@ -29,20 +29,22 @@ describe("DashboardScreen", () => {
     const balance = screen.getByRole("region", { name: "Flexible balance" });
     expect(balance.textContent).toContain(formatCurrency(265));
     expect(within(balance).getByTitle(/^Compared with May 26: -75,00\s€$/)).toBeTruthy();
-    const categories = within(screen.getByRole("list", { name: "Top expense categories" }));
-    expect(categories.getByRole("button", { name: /Food \(Home\)/ }).textContent).toContain(formatCurrency(40));
-    expect(categories.getByRole("button", { name: /Food \(Travel\)/ }).textContent).toContain(formatCurrency(120));
+    const categories = within(screen.getByRole("radiogroup", { name: "Category" }));
+    expect(categories.getByRole("radio", { name: /Food \(Home\)/ }).textContent).toContain("25%");
+    expect(categories.getByRole("radio", { name: /Food \(Travel\)/ }).textContent).toContain("75%");
+    expect(screen.getByRole("img", { name: `Total ${formatCurrency(160)}` })).toBeTruthy();
     expect(screen.getByText("Pay next month").parentElement?.textContent).toContain("Jul 1 · Spent Jun 10");
-    expect(categories.queryByRole("button", { name: /Equipment/ })).toBeNull();
-    expect(categories.queryByRole("button", { name: /Rail/ })).toBeNull();
+    expect(categories.queryByRole("radio", { name: /Equipment/ })).toBeNull();
+    expect(categories.queryByRole("radio", { name: /Rail/ })).toBeNull();
 
     rerender(<DashboardScreen document={document} activityScope="travel" onAddTransaction={onAddTransaction} />);
     expect(screen.queryByLabelText("Dashboard activity scope")).toBeNull();
     expect(screen.queryByText("Home lunch")).toBeNull();
     expect(screen.getByText("Travel lunch")).toBeTruthy();
-    const travelCategories = within(screen.getByRole("list", { name: "Top expense categories" }));
-    expect(travelCategories.getByRole("button", { name: /Food/ }).textContent).toContain(formatCurrency(120));
-    expect(travelCategories.getAllByRole("button")).toHaveLength(1);
+    const travelCategories = within(screen.getByRole("radiogroup", { name: "Category" }));
+    expect(travelCategories.getByRole("radio", { name: /Food/ }).textContent).toContain("100%");
+    expect(travelCategories.getAllByRole("radio")).toHaveLength(1);
+    expect(screen.getByRole("img", { name: `Total ${formatCurrency(120)}` })).toBeTruthy();
     const bars = within(screen.getByRole("group", { name: /Expenses by period/ }));
     expect(bars.getByRole("button", { name: /June 2026 · Week 3: 120,00\s€/ })).toBeTruthy();
     expect(bars.getByRole("button", { name: /June 2026 · Week 2: 0,00\s€/ })).toBeTruthy();
@@ -80,9 +82,10 @@ describe("DashboardScreen", () => {
     expect(globalThis.document.activeElement).toBe(bars[1]);
     expect(bars[1].getAttribute("aria-pressed")).toBe("true");
     await user.click(category.getByRole("button", { name: "3M" }));
-    const rail = within(screen.getByRole("list", { name: "Top expense categories" })).getByRole("button", { name: /Rail/ });
+    const rail = within(screen.getByRole("radiogroup", { name: "Category" })).getByRole("radio", { name: /Rail/ });
     await user.click(rail);
-    expect(rail.getAttribute("aria-pressed")).toBe("true");
+    expect(rail.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("img", { name: `Rail ${formatCurrency(75)}` })).toBeTruthy();
     expect(spending.getByRole("button", { name: "1M" }).getAttribute("aria-pressed")).toBe("true");
   });
 
