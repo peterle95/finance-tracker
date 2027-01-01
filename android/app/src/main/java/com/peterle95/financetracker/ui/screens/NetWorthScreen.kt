@@ -1,474 +1,317 @@
 package com.peterle95.financetracker.ui.screens
 
 import android.content.Intent
-import android.graphics.Paint
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.peterle95.financetracker.domain.AssetAllocation
 import com.peterle95.financetracker.domain.AssetSnapshot
-import com.peterle95.financetracker.domain.BudgetSettings
+import com.peterle95.financetracker.domain.NetWorthChange
 import com.peterle95.financetracker.domain.NetWorthMath
-import com.peterle95.financetracker.domain.todayIsoDate
 import com.peterle95.financetracker.ui.FinanceViewModel
-import com.peterle95.financetracker.ui.components.MetricCard
+import com.peterle95.financetracker.ui.components.ActionButton
+import com.peterle95.financetracker.ui.components.Badge
+import com.peterle95.financetracker.ui.components.Caption
+import com.peterle95.financetracker.ui.components.ChartKeys
+import com.peterle95.financetracker.ui.components.DateField
+import com.peterle95.financetracker.ui.components.DetailsCard
+import com.peterle95.financetracker.ui.components.DialogActions
+import com.peterle95.financetracker.ui.components.DonutChart
+import com.peterle95.financetracker.ui.components.FinanceDialog
+import com.peterle95.financetracker.ui.components.FinanceField
+import com.peterle95.financetracker.ui.components.GlyphButton
+import com.peterle95.financetracker.ui.components.HeroAmount
+import com.peterle95.financetracker.ui.components.MetricLabel
+import com.peterle95.financetracker.ui.components.PageHeading
+import com.peterle95.financetracker.ui.components.Panel
+import com.peterle95.financetracker.ui.components.SectionHeading
+import com.peterle95.financetracker.ui.components.Segments
+import com.peterle95.financetracker.ui.components.TextAction
+import com.peterle95.financetracker.ui.components.TrendChart
+import com.peterle95.financetracker.ui.components.ValueRow
 import com.peterle95.financetracker.ui.components.money
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
+import com.peterle95.financetracker.ui.components.pageGap
+import com.peterle95.financetracker.ui.components.pagePadding
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-private enum class NetWorthChart(val label: String) {
-    NetWorth("Net Worth"),
-    Allocation("Allocation"),
-    Breakdown("Breakdown"),
-}
-
-private val netWorthColors = listOf(
-    Color(0xFF2563EB),
-    Color(0xFF16A34A),
-    Color(0xFFF59E0B),
-    Color(0xFFDC2626),
-    Color(0xFF7C3AED),
-)
+private val chartNames = listOf("Net worth", "Allocation", "Breakdown")
+private val accountNames = listOf("Bank", "Wallet", "Savings", "Investments", "Money lent")
+private val shortMonth = DateTimeFormatter.ofPattern("MMM", Locale.US)
+private val datedMonth = DateTimeFormatter.ofPattern("MMM yyyy", Locale.US)
+private val snapshotDateLabel = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+private val snapshotDatePattern = Regex("\\d{4}-\\d{2}-\\d{2}")
 
 @Composable
-fun NetWorthScreen(viewModel: FinanceViewModel) {
+fun NetWorthScreen(viewModel: FinanceViewModel, onBudget: () -> Unit = {}) {
     val settings by viewModel.budgetSettingsModel.collectAsState()
-    val summary = remember(settings) { NetWorthMath.buildSummary(settings) }
-    val context = LocalContext.current
-    var chart by remember { mutableStateOf(NetWorthChart.NetWorth) }
-    var snapshotDate by remember { mutableStateOf(todayIsoDate()) }
-    var snapshotNote by remember { mutableStateOf("") }
-    var showReport by remember { mutableStateOf(false) }
-    var historyPeriod by remember(settings.defaultNetWorthPeriod) { mutableStateOf(settings.defaultNetWorthPeriod ?: 12) }
-    var breakdownPeriod by remember(settings.defaultNetWorthBreakdownPeriod) { mutableStateOf(settings.defaultNetWorthBreakdownPeriod ?: 12) }
-    val historySnapshots = if (historyPeriod == 0) settings.assetSnapshots else settings.assetSnapshots.takeLast(historyPeriod)
-    val breakdownSnapshots = if (breakdownPeriod == 0) settings.assetSnapshots else settings.assetSnapshots.takeLast(breakdownPeriod)
+    val today = LocalDate.now()
+    val summary = remember(settings, today) { NetWorthMath.buildSummary(settings, today) }
+    val defaultHistory = settings.defaultNetWorthPeriod ?: 12
+    val defaultBreakdown = settings.defaultNetWorthBreakdownPeriod ?: 12
+    var chart by rememberSaveable { mutableIntStateOf(0) }
+    var historyPeriod by rememberSaveable(defaultHistory) { mutableIntStateOf(defaultHistory) }
+    var breakdownPeriod by rememberSaveable(defaultBreakdown) { mutableIntStateOf(defaultBreakdown) }
+    var showSnapshot by rememberSaveable { mutableStateOf(false) }
+    var showReport by rememberSaveable { mutableStateOf(false) }
+    var deleteDate by rememberSaveable { mutableStateOf<String?>(null) }
+    val snapshots = remember(summary.snapshots) { summary.snapshots.sortedBy { it.date } }
+    val selectedPeriod = if (chart == 2) breakdownPeriod else historyPeriod
+    val shownSnapshots = if (selectedPeriod == 0) snapshots else snapshots.takeLast(selectedPeriod)
+    val periods = if ((if (chart == 2) defaultBreakdown else defaultHistory) == 24 || selectedPeriod == 24) {
+        listOf(3, 6, 12, 24, 0)
+    } else {
+        listOf(3, 6, 12, 0)
+    }
+    val prior = snapshots.lastOrNull { it.date < today.withDayOfMonth(1).toString() }
+    val balances = with(summary.balances) {
+        accountNames.zip(listOf(bankAccount, wallet, savings, investments, moneyLent))
+    }
+    val orderedBalances = if (chart == 1) balances.sortedByDescending { it.second } else balances
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = pagePadding(),
+        verticalArrangement = Arrangement.spacedBy(pageGap()),
     ) {
         item {
-            Text("Net Worth", style = MaterialTheme.typography.headlineMedium)
+            PageHeading("Net worth") {
+                ActionButton("Snapshot", onClick = { showSnapshot = true }, icon = "Camera", primary = true)
+            }
         }
         item {
-            MetricCard("Current Net Worth", money(summary.currentNetWorth), Modifier.fillMaxWidth())
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(1, 3).forEach { months ->
-                    val change = summary.changes[months]
-                    MetricCard(
-                        "${months}M change",
-                        change?.let { signedMoney(it.change) } ?: "No data",
-                        Modifier.weight(1f),
+            Panel {
+                NetWorthIntro(summary.currentNetWorth, prior, today)
+                Segments(chartNames, chart, { chart = it }, Modifier.padding(top = 17.dp))
+                when {
+                    chart == 1 -> DonutChart(orderedBalances)
+                    shownSnapshots.size < 2 ->
+                        Caption("Record two snapshots to see a trend.", Modifier.padding(top = 17.dp))
+                    else -> WorthTrend(shownSnapshots, breakdown = chart == 2)
+                }
+                if (chart != 1) {
+                    Segments(
+                        labels = periods.map { if (it == 0) "All" else "${it}M" },
+                        selected = periods.indexOf(selectedPeriod),
+                        onSelect = { if (chart == 2) breakdownPeriod = periods[it] else historyPeriod = periods[it] },
+                        modifier = Modifier.padding(top = 12.dp),
                     )
                 }
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(6, 12).forEach { months ->
-                    val change = summary.changes[months]
-                    MetricCard(
-                        "${months}M change",
-                        change?.let { "${signedMoney(it.change)} (${signedPercent(it.changePercent)})" } ?: "No data",
-                        Modifier.weight(1f),
-                    )
+            Panel {
+                SectionHeading("Account balances") {
+                    TextAction("Budget", onBudget, "ChevronRight")
                 }
+                BalanceRows(orderedBalances)
             }
         }
-        item { AssetBalanceCards(settings) }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                     Text("Visualization", style = MaterialTheme.typography.titleLarge)
-                     PeriodChips("History", historyPeriod) { historyPeriod = it }
-                     if (chart == NetWorthChart.Breakdown) {
-                         PeriodChips("Breakdown", breakdownPeriod) { breakdownPeriod = it }
-                     }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        NetWorthChart.entries.forEach { option ->
-                            FilterChip(
-                                selected = chart == option,
-                                onClick = { chart = option },
-                                label = { Text(option.label) },
-                            )
-                        }
-                    }
-                    when (chart) {
-                        NetWorthChart.NetWorth -> NetWorthLineChart(historySnapshots)
-                        NetWorthChart.Allocation -> AllocationChart(summary.allocation)
-                        NetWorthChart.Breakdown -> AssetBreakdownChart(breakdownSnapshots)
+            DetailsCard("Changes over time", "ChartLine") {
+                ChangeRows(summary.changes)
+            }
+        }
+        item {
+            ActionButton("Net worth report", onClick = { showReport = true }, icon = "FileText")
+        }
+        item {
+            Panel {
+                SectionHeading("Snapshot history") { Badge("${shownSnapshots.size} records") }
+                if (shownSnapshots.isEmpty()) {
+                    Caption("No snapshots recorded yet.", Modifier.padding(top = 8.dp))
+                } else {
+                    shownSnapshots.asReversed().forEachIndexed { index, snapshot ->
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        SnapshotRow(snapshot, onDelete = { deleteDate = snapshot.date })
                     }
                 }
             }
         }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("Record Snapshot", style = MaterialTheme.typography.titleLarge)
-                    OutlinedTextField(
-                        value = snapshotDate,
-                        onValueChange = { snapshotDate = it },
-                        label = { Text("Date") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = snapshotNote,
-                        onValueChange = { snapshotNote = it },
-                        label = { Text("Note") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Button(
-                        onClick = {
-                            viewModel.recordAssetSnapshot(snapshotDate, snapshotNote)
-                            snapshotNote = ""
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Record Snapshot")
-                    }
+    }
+
+    if (showSnapshot) {
+        SnapshotDialog(
+            netWorth = summary.currentNetWorth,
+            today = today.toString(),
+            onDismiss = { showSnapshot = false },
+            onRecord = { date, note ->
+                viewModel.recordAssetSnapshot(date, note)
+                showSnapshot = false
+            },
+        )
+    }
+    deleteDate?.let { date ->
+        val dismiss = { deleteDate = null }
+        FinanceDialog("Delete snapshot?", dismiss) {
+            Caption(snapshotLabel(date))
+            DialogActions("Delete", dismiss, {
+                viewModel.deleteAssetSnapshot(date)
+                dismiss()
+            })
+        }
+    }
+    if (showReport) {
+        WealthReport("Net worth report", { showReport = false }, { summary.reportText }) {
+            Column {
+                NetWorthIntro(summary.currentNetWorth, prior, today)
+                Column(Modifier.padding(top = 8.dp)) {
+                    BalanceRows(balances)
+                    ChangeRows(summary.changes, firstDivider = true)
                 }
             }
-        }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("Net Worth Report", style = MaterialTheme.typography.titleLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { showReport = !showReport }) {
-                            Text(if (showReport) "Hide Report" else "Show Report")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "Net worth report")
-                                    putExtra(Intent.EXTRA_TEXT, summary.reportText)
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Share net worth report"))
-                            },
-                        ) {
-                            Text("Share")
-                        }
-                    }
-                    if (showReport) {
-                        Text(
-                            summary.reportText,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            Text("Snapshot History", style = MaterialTheme.typography.titleLarge)
-        }
-        items(summary.snapshots, key = { it.date }) { snapshot ->
-            SnapshotRow(snapshot, onDelete = { viewModel.deleteAssetSnapshot(snapshot.date) })
         }
     }
 }
 
 @Composable
-private fun AssetBalanceCards(settings: BudgetSettings) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricCard("Bank", money(settings.balances.bankAccount), Modifier.weight(1f))
-            MetricCard("Wallet", money(settings.balances.wallet), Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricCard("Savings", money(settings.balances.savings), Modifier.weight(1f))
-            MetricCard("Investments", money(settings.balances.investments), Modifier.weight(1f))
-        }
-        MetricCard("Money Lent", money(settings.balances.moneyLent), Modifier.fillMaxWidth())
+private fun NetWorthIntro(netWorth: Double, prior: AssetSnapshot?, today: LocalDate) {
+    MetricLabel("Current net worth")
+    HeroAmount(money(netWorth))
+    val date = prior?.date?.let(::parseSnapshotDate)
+    if (prior != null && date != null) {
+        val label = date.format(if (today.minusMonths(11).isAfter(date)) datedMonth else shortMonth)
+        BalanceDelta(netWorth - prior.netWorth, "since $label")
     }
 }
 
 @Composable
-private fun PeriodChips(label: String, period: Int, onChange: (Int) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label)
-        listOf(3, 6, 12, 24, 0).forEach { value ->
-            FilterChip(selected = period == value, onClick = { onChange(value) }, label = { Text(if (value == 0) "All" else value.toString()) })
+private fun WorthTrend(snapshots: List<AssetSnapshot>, breakdown: Boolean) {
+    val showYear = (parseSnapshotDate(snapshots.first().date)?.plusYears(1)
+        ?.let { firstAnniversary -> parseSnapshotDate(snapshots.last().date)?.isAfter(firstAnniversary) }) == true
+    val formatter = if (showYear) DateTimeFormatter.ofPattern("MMM yy", Locale.US) else shortMonth
+    val labels = snapshots.map { parseSnapshotDate(it.date)?.format(formatter) ?: it.date }
+    if (breakdown) {
+        TrendChart(
+            labels,
+            listOf(
+                snapshots.map { it.bankBalance },
+                snapshots.map { it.walletBalance },
+                snapshots.map { it.savingsBalance },
+                snapshots.map { it.investmentBalance },
+                snapshots.map { it.moneyLentBalance },
+            ),
+            "Assets by account",
+        )
+        ChartKeys(accountNames)
+    } else {
+        TrendChart(labels, listOf(snapshots.map { it.netWorth }), "Assets over time")
+    }
+}
+
+@Composable
+private fun BalanceRows(balances: List<Pair<String, Double>>) {
+    balances.forEachIndexed { index, (name, value) ->
+        ValueRow(name, money(value), divider = index > 0)
+    }
+}
+
+@Composable
+private fun ChangeRows(changes: Map<Int, NetWorthChange?>, firstDivider: Boolean = false) {
+    Column {
+        listOf(1, 3, 6, 12).forEachIndexed { index, months ->
+            val value = changes[months]?.let { "${signedWealthMoney(it.change)} · ${Math.round(it.changePercent)}%" }
+            ValueRow("${months}M change", value ?: "No data", divider = firstDivider || index > 0)
         }
     }
 }
 
 @Composable
 private fun SnapshotRow(snapshot: AssetSnapshot, onDelete: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(snapshot.date, style = MaterialTheme.typography.titleMedium)
-                Text(money(snapshot.netWorth), style = MaterialTheme.typography.labelLarge)
-                if (snapshot.note.isNotBlank()) {
-                    Text(snapshot.note, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Outlined.Delete, contentDescription = "Delete snapshot")
-            }
-        }
-    }
-}
-
-@Composable
-private fun NetWorthLineChart(snapshots: List<AssetSnapshot>) {
-    val points = snapshots.map { it.date to it.netWorth }
-    if (points.isEmpty()) {
-        Text("No snapshots recorded yet.")
-        return
-    }
-    SimpleLineChart(
-        labels = points.map { it.first },
-        series = listOf("Net Worth" to points.map { it.second }),
-    )
-}
-
-@Composable
-private fun AllocationChart(allocation: List<AssetAllocation>) {
-    if (allocation.isEmpty()) {
-        Text("No positive assets to display.")
-        return
-    }
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(230.dp),
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val total = allocation.sumOf { it.value }
-        var startAngle = -90f
-        val diameter = min(size.width, size.height) * 0.78f
-        val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
-        allocation.forEachIndexed { index, item ->
-            val sweep = (item.value / total * 360.0).toFloat()
-            drawArc(
-                color = netWorthColors[index % netWorthColors.size],
-                startAngle = startAngle,
-                sweepAngle = sweep,
-                useCenter = true,
-                topLeft = topLeft,
-                size = androidx.compose.ui.geometry.Size(diameter, diameter),
-            )
-            startAngle += sweep
+        Column(Modifier.weight(1f)) {
+            Text(snapshotLabel(snapshot.date), style = MaterialTheme.typography.bodyMedium)
+            Caption(snapshot.note.ifBlank { "Asset snapshot" })
         }
+        Text(money(snapshot.netWorth), style = MaterialTheme.typography.titleMedium)
+        GlyphButton("Trash2", "Delete snapshot from ${snapshotLabel(snapshot.date)}", onDelete)
     }
-    Legend(allocation.map { it.label to "${money(it.value)} (${it.percent.toInt()}%)" })
 }
 
 @Composable
-private fun AssetBreakdownChart(snapshots: List<AssetSnapshot>) {
-    if (snapshots.size < 2) {
-        Text("At least two snapshots are needed for an asset breakdown.")
-        return
-    }
-    val series = listOf(
-        "Bank" to snapshots.map { it.bankBalance },
-        "Wallet" to snapshots.map { it.walletBalance },
-        "Savings" to snapshots.map { it.savingsBalance },
-        "Investments" to snapshots.map { it.investmentBalance },
-        "Money Lent" to snapshots.map { it.moneyLentBalance },
-    )
-    SimpleLineChart(labels = snapshots.map { it.date }, series = series)
-}
-
-@Composable
-private fun SimpleLineChart(labels: List<String>, series: List<Pair<String, List<Double>>>) {
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(250.dp),
-    ) {
-        val values = series.flatMap { it.second } + 0.0
-        val minValue = min(0.0, values.minOrNull() ?: 0.0)
-        val maxValue = max(0.0, values.maxOrNull() ?: 1.0)
-        val range = (maxValue - minValue).takeIf { it > 0.0 } ?: 1.0
-        val left = 132f
-        val right = size.width - 18f
-        val top = 30f
-        val bottom = size.height - 44f
-        fun x(index: Int): Float =
-            if (labels.size <= 1) (left + right) / 2f else left + (index.toFloat() / (labels.size - 1)) * (right - left)
-        fun y(value: Double): Float =
-            top + ((maxValue - value) / range).toFloat() * (bottom - top)
-
-        val axisColor = Color(0xFF9CA3AF)
-        val labelColor = Color(0xFF6B7280)
-        val gridColor = axisColor.copy(alpha = 0.55f)
-        val gridPathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
-        val yTickCount = 5
-        (0..yTickCount).forEach { tick ->
-            val value = minValue + (range * tick / yTickCount)
-            val tickY = y(value)
-            drawLine(
-                color = gridColor,
-                start = Offset(left, tickY),
-                end = Offset(right, tickY),
-                strokeWidth = 1.5f,
-                pathEffect = gridPathEffect,
-            )
-            drawAxisText(
-                text = money(value),
-                x = left - 10f,
-                y = tickY + 7f,
-                color = labelColor,
-                textSize = 20f,
-                align = Paint.Align.RIGHT,
-            )
-        }
-        if (minValue < 0.0 && maxValue > 0.0) {
-            val zeroY = y(0.0)
-            drawLine(
-                color = gridColor,
-                start = Offset(left, zeroY),
-                end = Offset(right, zeroY),
-                strokeWidth = 1.5f,
-                pathEffect = gridPathEffect,
-            )
-            drawAxisText(money(0.0), left - 10f, zeroY + 7f, labelColor, 20f, Paint.Align.RIGHT)
-        }
-        drawLine(axisColor, Offset(left, top), Offset(left, bottom), strokeWidth = 1.5f)
-        drawLine(axisColor, Offset(left, bottom), Offset(right, bottom), strokeWidth = 1.5f)
-        drawAxisText("Amount (EUR)", 4f, 16f, labelColor, 20f, Paint.Align.LEFT)
-        drawAxisText("Time", right, size.height - 4f, labelColor, 20f, Paint.Align.RIGHT)
-
-        val labelStep = (labels.size / 4).coerceAtLeast(1)
-        labels.forEachIndexed { index, label ->
-            if (labels.size <= 5 || index % labelStep == 0 || index == labels.lastIndex) {
-                drawAxisText(timeAxisLabel(label), x(index), size.height - 22f, labelColor, 20f, Paint.Align.CENTER)
-            }
-        }
-
-        series.forEachIndexed { seriesIndex, item ->
-            val color = netWorthColors[seriesIndex % netWorthColors.size]
-            item.second.indices.drop(1).forEach { index ->
-                drawLine(
-                    color = color,
-                    start = Offset(x(index - 1), y(item.second[index - 1])),
-                    end = Offset(x(index), y(item.second[index])),
-                    strokeWidth = 4f,
-                )
-            }
-            item.second.forEachIndexed { index, value ->
-                drawCircle(color = color, radius = 5f, center = Offset(x(index), y(value)))
-            }
-        }
-    }
-    Legend(series.map { it.first to "" })
-}
-
-private fun DrawScope.drawAxisText(
-    text: String,
-    x: Float,
-    y: Float,
-    color: Color,
-    textSize: Float,
-    align: Paint.Align,
+private fun SnapshotDialog(
+    netWorth: Double,
+    today: String,
+    onDismiss: () -> Unit,
+    onRecord: (String, String) -> Unit,
 ) {
-    drawContext.canvas.nativeCanvas.drawText(
-        text,
-        x,
-        y,
-        Paint().apply {
-            this.color = color.toArgb()
-            this.textSize = textSize
-            this.textAlign = align
-            isAntiAlias = true
-        },
-    )
-}
-
-private fun timeAxisLabel(label: String): String =
-    if (label.length >= 10 && label[4] == '-' && label[7] == '-') label.substring(5, 10) else label
-
-@Composable
-private fun Legend(entries: List<Pair<String, String>>) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        entries.forEachIndexed { index, entry ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .background(netWorthColors[index % netWorthColors.size]),
-                )
-                Text(entry.first, modifier = Modifier.weight(1f))
-                if (entry.second.isNotBlank()) Text(entry.second, style = MaterialTheme.typography.labelLarge)
-            }
-        }
+    var date by rememberSaveable { mutableStateOf(today) }
+    var note by rememberSaveable { mutableStateOf("") }
+    val validDate = date.matches(snapshotDatePattern) && parseSnapshotDate(date) != null
+    FinanceDialog("Record snapshot", onDismiss) {
+        ValueRow("Current net worth", money(netWorth))
+        DateField("Date", date, { date = it })
+        FinanceField("Note", note, { note = it }, placeholder = "Optional")
+        Caption("A snapshot on the same day replaces the previous one.")
+        DialogActions("Record", onDismiss, { onRecord(date, note) }, enabled = validDate)
     }
 }
 
-private fun signedMoney(value: Double): String =
-    if (value >= 0.0) "+${money(value)}" else "-${money(abs(value))}"
+@Composable
+internal fun BalanceDelta(value: Double, note: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Badge(signedWealthMoney(value), if (value < 0) -1 else 1, if (value < 0) "TrendingDown" else "TrendingUp")
+        Caption(note)
+    }
+}
 
-private fun signedPercent(value: Double): String =
-    if (value >= 0.0) "+%.1f%%".format(value) else "%.1f%%".format(value)
+@Composable
+internal fun WealthReport(
+    title: String,
+    onDismiss: () -> Unit,
+    reportText: () -> String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val context = LocalContext.current
+    FinanceDialog(title, onDismiss) {
+        content()
+        ActionButton(
+            "Share report",
+            onClick = {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, title)
+                    putExtra(Intent.EXTRA_TEXT, reportText())
+                }
+                context.startActivity(Intent.createChooser(intent, "Share report"))
+            },
+            modifier = Modifier.fillMaxWidth(),
+            icon = "Upload",
+            primary = true,
+        )
+    }
+}
+
+internal fun signedWealthMoney(value: Double): String = (if (value > 0) "+" else "") + money(value)
+
+internal fun parseSnapshotDate(date: String): LocalDate? = runCatching { LocalDate.parse(date) }.getOrNull()
+
+private fun snapshotLabel(date: String): String = parseSnapshotDate(date)?.format(snapshotDateLabel) ?: date

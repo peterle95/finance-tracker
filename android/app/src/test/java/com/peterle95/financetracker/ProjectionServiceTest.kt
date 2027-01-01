@@ -9,8 +9,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 
 class ProjectionServiceTest {
+    @Test
+    fun chartPointsAndReportUseTheSameProjectionAcrossLeapFebruary() {
+        val settings = BudgetSettings(balances = AssetBalances(bankAccount = 100.0), dailySavingsGoal = 10.0)
+        val today = LocalDate.of(2028, 2, 1)
+        val result = checkNotNull(ProjectionService.calculate(settings, 2, ProjectionMode.TargetSavings, 6, today))
+
+        assertEquals(100.0, result.startingBalance, 0.0)
+        assertEquals(listOf(YearMonth.of(2028, 3), YearMonth.of(2028, 4)), result.points.map { it.month })
+        assertEquals(listOf(390.0, 700.0), result.points.map { it.balance })
+        assertTrue(ProjectionService.projectionText(settings, 2, today = today).contains("700.00"))
+    }
+
     @Test
     fun targetSavingsUsesBalancesAndDailyGoal() {
         val settings = BudgetSettings(
@@ -77,6 +90,10 @@ class ProjectionServiceTest {
         assertTrue(result.contains("2025-07"))
         assertTrue(result.contains("+€100.00"))
         assertTrue(result.contains("1,400.00"))
+
+        val forecast = checkNotNull(ProjectionService.calculate(settings, 2, ProjectionMode.NetWorthTrend, 6, today))
+        assertEquals(1200.0, forecast.startingBalance, 0.0)
+        assertEquals(listOf(1300.0, 1400.0), forecast.points.map { it.balance })
     }
 
     @Test
