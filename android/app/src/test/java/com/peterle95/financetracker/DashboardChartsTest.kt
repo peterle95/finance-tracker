@@ -1,6 +1,7 @@
 package com.peterle95.financetracker
 
 import com.peterle95.financetracker.domain.BarBreakdownMode
+import com.peterle95.financetracker.domain.BudgetSettings
 import com.peterle95.financetracker.domain.CategoryOwner
 import com.peterle95.financetracker.domain.CategoryScope
 import com.peterle95.financetracker.domain.CategoryState
@@ -161,6 +162,37 @@ class DashboardChartsTest {
 
         assertEquals(2, chart.counts[mondayIndex])
         assertEquals(57.5, chart.averages[mondayIndex], 0.0)
+    }
+
+    @Test
+    fun heatmapUsesCalendarMonthsAndTheSelectedDateBasis() {
+        val today = LocalDate.of(2026, 6, 26)
+        val settings = BudgetSettings.fromJson(budgetSettings)
+        val booked = DashboardCharts.buildDayOfWeekHeatmap(
+            transactions, 2, today, ReportDateMode.Normal, recurringSettings = settings,
+        )
+        val spending = DashboardCharts.buildDayOfWeekHeatmap(
+            transactions, 2, today, ReportDateMode.BNPL, recurringSettings = settings,
+        )
+        assertEquals(listOf(YearMonth.of(2026, 5), YearMonth.of(2026, 6)), spending.months)
+        assertEquals(500.0, spending.totals.first()[spending.weekdays.indexOf("Fri")], 0.0)
+        assertEquals(540.0, booked.totals.last()[booked.weekdays.indexOf("Mon")], 0.0)
+        assertEquals(615.0, spending.totals.last()[spending.weekdays.indexOf("Mon")], 0.0)
+        assertEquals(25.0, spending.totals.last()[spending.weekdays.indexOf("Tue")], 0.0)
+    }
+
+    @Test
+    fun monthlyIncomeTrendIncludesRecurringOnlyInTheCombinedSelectionAndNonTravelScope() {
+        val settings = BudgetSettings.fromJson(budgetSettings)
+        fun trend(scope: ReportScope, categories: Set<String>) = DashboardCharts.buildLineChart(
+            transactions, "2026-05", "2026-06", categories, ReportDateMode.Normal,
+            scope = scope, type = TransactionType.Income, includeAllCategories = categories.isEmpty(),
+            recurringSettings = settings,
+        ).series.single().values
+
+        assertEquals(listOf(1500.0, 1700.0), trend(ReportScope.All, emptySet()))
+        assertEquals(listOf(0.0, 200.0), trend(ReportScope.All, setOf("Side Gig")))
+        assertEquals(listOf(0.0, 0.0), trend(ReportScope.Travel, emptySet()))
     }
 
     @Test

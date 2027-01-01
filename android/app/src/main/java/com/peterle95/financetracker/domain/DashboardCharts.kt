@@ -59,6 +59,12 @@ data class DayOfWeekChartModel(
     val counts: List<Int>,
 )
 
+data class DayOfWeekHeatmapModel(
+    val months: List<YearMonth>,
+    val weekdays: List<String>,
+    val totals: List<List<Double>>,
+)
+
 data class SpendingPaceChartModel(
     val title: String,
     val days: List<Int>,
@@ -68,6 +74,8 @@ data class SpendingPaceChartModel(
 )
 
 object DashboardCharts {
+    private val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
     fun buildPieChart(
         transactions: List<FinanceTransaction>,
         budgetSettings: JsonObject,
@@ -214,31 +222,45 @@ object DashboardCharts {
         scope: ReportScope = ReportScope.All,
         selectedCategoryOwners: Set<CategoryOwner> = emptySet(),
         qualifyCategories: Boolean = transactions.any { it.scope == CategoryScope.Travel },
+        type: TransactionType = TransactionType.Expense,
+        includeAllCategories: Boolean = false,
+        recurringSettings: BudgetSettings? = null,
     ): LineChartModel {
         val months = monthRange(startMonth, endMonth)
         val indexByMonth = months.withIndex().associate { it.value to it.index }
         val seriesByCategory = selectedCategories.associateWith { MutableList(months.size) { 0.0 } }
             .toMutableMap()
+        val allCategories = "All categories"
+        if (includeAllCategories) {
+            seriesByCategory[allCategories] = months.map { month ->
+                if (scope.includesRecurring && recurringSettings != null) {
+                    recurringValue(recurringSettings, month, type)
+                } else {
+                    0.0
+                }
+            }.toMutableList()
+        }
 
         transactions
-            .filter { it.type == TransactionType.Expense && scope.includes(it.scope) }
+            .filter { it.type == type && scope.includes(it.scope) }
             .forEach { row ->
                 val monthIndex = indexByMonth[row.reportMonth(dateMode)] ?: return@forEach
                 val label = row.categoryLabel(scope, qualifyCategories)
-                val values = if (row.owner?.let(selectedCategoryOwners::contains) == true) {
-                    seriesByCategory.getOrPut(label) { MutableList(months.size) { 0.0 } }
-                } else {
-                    seriesByCategory[label] ?: return@forEach
+                val values = when {
+                    includeAllCategories -> seriesByCategory.getValue(allCategories)
+                    row.owner?.let(selectedCategoryOwners::contains) == true ->
+                        seriesByCategory.getOrPut(label) { MutableList(months.size) { 0.0 } }
+                    else -> seriesByCategory[label] ?: return@forEach
                 }
                 values[monthIndex] += row.amount
             }
 
         val series = seriesByCategory
             .map { ChartSeries(it.key, it.value) }
-            .filter { it.values.sum() > 0.0 }
+            .filter { includeAllCategories || it.values.any { value -> value != 0.0 } }
 
         return LineChartModel(
-            title = "Expense Categories from ${months.firstOrNull().orEmpty()} to ${months.lastOrNull().orEmpty()}",
+            title = "${type.label} Categories from ${months.firstOrNull().orEmpty()} to ${months.lastOrNull().orEmpty()}",
             labels = months,
             series = series,
         )
@@ -273,10 +295,37 @@ object DashboardCharts {
 
         return DayOfWeekChartModel(
             title = "Average Spending by Day of Week (last ${monthsBack.coerceAtLeast(1)} months)",
-            labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+            labels = weekdays,
             averages = averages,
             counts = counts,
         )
+    }
+
+    fun buildDayOfWeekHeatmap(
+        transactions: List<FinanceTransaction>,
+        monthsBack: Int,
+        today: LocalDate,
+        dateMode: ReportDateMode,
+        scope: ReportScope = ReportScope.All,
+        type: TransactionType = TransactionType.Expense,
+        recurringSettings: BudgetSettings? = null,
+    ): DayOfWeekHeatmapModel {
+        val currentMonth = YearMonth.from(today)
+        val months = (monthsBack.coerceAtLeast(1) - 1 downTo 0).map { currentMonth.minusMonths(it.toLong()) }
+        val byMonth = months.associateWith { MutableList(weekdays.size) { 0.0 } }
+        if (scope.includesRecurring && recurringSettings != null) {
+            byMonth.forEach { (month, totals) ->
+                totals[month.atDay(1).dayOfWeek.mondayIndex()] += recurringValue(recurringSettings, month.toString(), type)
+            }
+        }
+        transactions.forEach { row ->
+            if (row.type != type || !scope.includes(row.scope)) return@forEach
+            val date = row.reportDate(dateMode).parseIsoDateOrNull() ?: return@forEach
+            if (date > today) return@forEach
+            val totals = byMonth[YearMonth.from(date)] ?: return@forEach
+            totals[date.dayOfWeek.mondayIndex()] += row.amount
+        }
+        return DayOfWeekHeatmapModel(months, weekdays, byMonth.values.toList())
     }
 
     fun buildSpendingPaceChart(
@@ -332,6 +381,12 @@ object DashboardCharts {
 
     fun activeMonthlyIncome(budgetSettings: JsonObject, month: String): Double =
         BudgetMath.activeMonthlyIncome(BudgetSettings.fromJson(budgetSettings), month)
+
+    private fun recurringValue(settings: BudgetSettings, month: String, type: TransactionType): Double =
+        when (type) {
+            TransactionType.Expense -> BudgetMath.activeFixedCosts(settings, month).sumOf { it.amount }
+            TransactionType.Income -> BudgetMath.activeMonthlyIncome(settings, month)
+        }
 
     fun computeNetAvailableForSpending(budgetSettings: JsonObject, transactions: List<FinanceTransaction>, month: String, dateMode: ReportDateMode): Double {
         return BudgetMath.computeNetAvailableForSpending(
